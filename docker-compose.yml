@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  aquaflow-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aquaflow-platform
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - NODE_ENV=production
+      - DATABASE_URL=file:./dev.db
+      - JWT_SECRET=aquaflow_super_secret_jwt_key_2026_awd_int222
+      - CLIENT_URL=http://localhost:5000
+    volumes:
+      - aquaflow-data:/app/server/prisma
+
+volumes:
+  aquaflow-data:

@@ -1,0 +1,192 @@
+// Prisma Schema for AquaFlow Groundwater Educational Platform
+// Aligned with AWD Unit V (PostgreSQL & Prisma)
+// Configured by default for SQLite for zero-config portable local execution,
+// with documented 1-step switch to PostgreSQL for enterprise production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // Set to "postgresql" when connecting to PostgreSQL server
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                     String             @id @default(uuid())
+  email                  String             @unique
+  username               String             @unique
+  password               String
+  fullName               String
+  role                   String             @default("STUDENT") // STUDENT, TEACHER, ADMIN
+  avatar                 String             @default("water-droplet")
+  waterConservationScore Int                @default(50)
+  totalXp                Int                @default(0)
+  level                  Int                @default(1)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  // Relationships
+  gameSessions           GameSession[]
+  quizAttempts           QuizAttempt[]
+  achievements           UserAchievement[]
+  classroomMemberships   ClassroomStudent[]
+  createdClassrooms      Classroom[]        @relation("TeacherClassrooms")
+  auditLogs              AuditLog[]
+
+  @@index([role])
+  @@index([waterConservationScore])
+}
+
+model Classroom {
+  id          String             @id @default(uuid())
+  name        String
+  code        String             @unique // 6-digit room PIN e.g. "AQUA42"
+  description String?
+  teacherId   String
+  teacher     User               @relation("TeacherClassrooms", fields: [teacherId], references: [id], onDelete: Cascade)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  students    ClassroomStudent[]
+  challenges  ClassroomChallenge[]
+
+  @@index([code])
+}
+
+model ClassroomStudent {
+  id          String    @id @default(uuid())
+  classroomId String
+  studentId   String
+  joinedAt    DateTime  @default(now())
+
+  classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  student     User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([classroomId, studentId])
+}
+
+model ClassroomChallenge {
+  id                       String    @id @default(uuid())
+  classroomId              String
+  title                    String
+  scenarioId               String
+  targetSustainabilityScore Int      @default(80)
+  maxBudget                Float     @default(50000)
+  status                   String    @default("ACTIVE") // ACTIVE, COMPLETED, ARCHIVED
+  createdAt                DateTime  @default(now())
+
+  classroom                Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+}
+
+model GameSession {
+  id                  String   @id @default(uuid())
+  userId              String
+  mode                String   @default("SANDBOX") // SANDBOX, SCENARIO, CLASSROOM
+  scenarioId          String?
+  season              String   @default("MONSOON") // MONSOON, WINTER, SUMMER, DROUGHT
+  currentTurn         Int      @default(1)
+  maxTurns            Int      @default(12)
+  initialWaterTable   Float    @default(18.5) // meters below ground level (mbgl)
+  currentWaterTable   Float    @default(18.5)
+  annualExtraction    Float    @default(120.0) // million cubic meters (mcm)
+  annualRecharge      Float    @default(140.0)
+  stageOfExtraction   Float    @default(85.7) // percentage (Extraction / Recharge * 100)
+  waterQualityTds     Float    @default(450.0) // mg/L TDS (Total Dissolved Solids)
+  citizenHappiness    Float    @default(75.0) // 0-100%
+  foodSecurityIndex   Float    @default(80.0) // 0-100%
+  budget              Float    @default(50000.0)
+  sustainabilityScore Float    @default(65.0)
+  status              String   @default("IN_PROGRESS") // IN_PROGRESS, WON, LOST_DROUGHT, LOST_DEPLETED, ABANDONED
+  decisionsHistory    String   @default("[]") // JSON stringified array of turn actions
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Quiz {
+  id          String         @id @default(uuid())
+  title       String
+  topic       String         // AQUIFERS, RECHARGE, IRRIGATION, POLLUTION, GOVERNANCE
+  difficulty  String         @default("BEGINNER") // BEGINNER, INTERMEDIATE, ADVANCED
+  description String
+  createdAt   DateTime       @default(now())
+
+  questions   QuizQuestion[]
+  attempts    QuizAttempt[]
+
+  @@index([topic])
+  @@index([difficulty])
+}
+
+model QuizQuestion {
+  id                 String   @id @default(uuid())
+  quizId             String
+  question           String
+  options            String   // JSON array of strings: '["Option A", "Option B", ...]'
+  correctOptionIndex Int
+  explanation        String
+  practicalTip       String
+  xpReward           Int      @default(25)
+
+  quiz               Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+}
+
+model QuizAttempt {
+  id             String   @id @default(uuid())
+  userId         String
+  quizId         String
+  score          Int
+  totalQuestions Int
+  passed         Boolean  @default(false)
+  answers        String   // JSON array of selected answers
+  createdAt      DateTime @default(now())
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz           Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([quizId])
+}
+
+model Achievement {
+  id               String            @id @default(uuid())
+  code             String            @unique // e.g. "FIRST_RECHARGE", "DROUGHT_SURVIVOR", "WATERSHED_HERO"
+  title            String
+  description      String
+  badgeIcon        String            // Icon identifier
+  xpReward         Int               @default(50)
+  createdAt        DateTime          @default(now())
+
+  userAchievements UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(uuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime    @default(now())
+
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String   // e.g. "USER_LOGIN", "SIMULATION_COMPLETED", "POLICY_ENACTED"
+  details   String   // JSON string
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([createdAt])
+}
