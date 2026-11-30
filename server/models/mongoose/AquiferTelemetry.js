@@ -130,14 +130,14 @@ class TelemetryRepository {
   static async findBySession(sessionId, { page = 1, limit = 20 } = {}) {
     if (isMongoConnected()) {
       const skip = (page - 1) * limit;
-      const [items, total] = await Promise.all([
+      const [docs, total] = await Promise.all([
         MongooseTelemetryModel.find({ sessionId })
           .sort({ turn: 1 })
           .skip(skip)
-          .limit(limit)
-          .lean(),
+          .limit(limit),
         MongooseTelemetryModel.countDocuments({ sessionId })
       ]);
+      const items = docs.map((d) => d.toObject({ virtuals: true }));
       return { items, total, page, pages: Math.ceil(total / limit) || 1 };
     }
 
@@ -152,9 +152,9 @@ class TelemetryRepository {
 
   static async getLatest(sessionId) {
     if (isMongoConnected()) {
-      return await MongooseTelemetryModel.findOne({ sessionId })
-        .sort({ turn: -1 })
-        .lean();
+      const doc = await MongooseTelemetryModel.findOne({ sessionId })
+        .sort({ turn: -1 });
+      return doc ? doc.toObject({ virtuals: true }) : null;
     }
     const sessionLogs = inMemoryStore.telemetries
       .filter((t) => t.sessionId === sessionId)

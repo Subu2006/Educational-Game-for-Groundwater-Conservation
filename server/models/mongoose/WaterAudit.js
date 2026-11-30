@@ -106,14 +106,14 @@ class WaterAuditRepository {
   static async findByUser(userId, { page = 1, limit = 10 } = {}) {
     if (isMongoConnected()) {
       const skip = (page - 1) * limit;
-      const [items, total] = await Promise.all([
+      const [docs, total] = await Promise.all([
         MongooseWaterAuditModel.find({ userId })
           .sort({ createdAt: -1 })
           .skip(skip)
-          .limit(limit)
-          .lean(),
+          .limit(limit),
         MongooseWaterAuditModel.countDocuments({ userId })
       ]);
+      const items = docs.map((d) => d.toObject({ virtuals: true }));
       return { items, total, page, pages: Math.ceil(total / limit) || 1 };
     }
 

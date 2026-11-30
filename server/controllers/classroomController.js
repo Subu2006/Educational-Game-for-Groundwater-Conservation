@@ -65,27 +65,33 @@ class ClassroomController {
       }
 
       let newlyEnrolled = false;
-      await prisma.$transaction(async (tx) => {
-        const existingMember = await tx.classroomStudent.findUnique({
-          where: { classroomId_studentId: { classroomId: classroom.id, studentId } }
+      try {
+        await prisma.$transaction(async (tx) => {
+          const existingMember = await tx.classroomStudent.findUnique({
+            where: { classroomId_studentId: { classroomId: classroom.id, studentId } }
+          });
+          if (!existingMember) {
+            newlyEnrolled = true;
+            await tx.classroomStudent.create({
+              data: { classroomId: classroom.id, studentId }
+            });
+            await tx.auditLog.create({
+              data: {
+                userId: studentId,
+                action: 'CLASSROOM_JOINED',
+                details: JSON.stringify({ classroomId: classroom.id, code: upperCode }),
+                ipAddress: req.ip
+              }
+            });
+          }
         });
-        if (!existingMember) {
-          newlyEnrolled = true;
-          await tx.classroomStudent.upsert({
-            where: { classroomId_studentId: { classroomId: classroom.id, studentId } },
-            update: {},
-            create: { classroomId: classroom.id, studentId }
-          });
-          await tx.auditLog.create({
-            data: {
-              userId: studentId,
-              action: 'CLASSROOM_JOINED',
-              details: JSON.stringify({ classroomId: classroom.id, code: upperCode }),
-              ipAddress: req.ip
-            }
-          });
+      } catch (err) {
+        if (err && err.code === 'P2002') {
+          newlyEnrolled = false;
+        } else {
+          throw err;
         }
-      });
+      }
 
       res.status(200).json({
         success: true,
