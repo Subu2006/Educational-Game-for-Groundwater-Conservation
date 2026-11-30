@@ -16,6 +16,7 @@
     "start:deploy": "npm --prefix server run deploy:push && node server/scripts/ensureSeed.js && node server/server.js",
     "test": "npm --prefix server run test",
     "seed": "npm --prefix server run seed",
+    "studio": "npm --prefix server run prisma:studio",
     "install:all": "npm install && npm --prefix server install && npm --prefix client install"
   },
   "keywords": [
