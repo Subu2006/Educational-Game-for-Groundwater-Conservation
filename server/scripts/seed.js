@@ -2,13 +2,19 @@
 // Database Initialization & Seed Script (Prisma & Document Store)
 require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 const prisma = require('../config/prisma');
+const { connectMongoDB } = require('../config/mongo');
 const { TelemetryRepository } = require('../models/mongoose/AquiferTelemetry');
 const { KnowledgeCardRepository } = require('../models/mongoose/KnowledgeCard');
 const { SimulationEngine } = require('../services/simulationEngine');
 
 async function main() {
   console.log('[Seed] Starting AquaQuest / AquaFlow Database Seeding...');
+  await connectMongoDB();
+  if (mongoose.connection.readyState === 1) {
+    await mongoose.connection.collection('aquifertelemetries').deleteMany({}).catch(() => {});
+  }
 
   // 1. Clear existing records safely in FK order
   await prisma.challengeParticipation.deleteMany({});
@@ -747,4 +753,7 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect();
+    }
   });
