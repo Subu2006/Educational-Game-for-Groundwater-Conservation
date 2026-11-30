@@ -3,14 +3,17 @@
   "version": "1.0.0",
   "description": "Educational Game for Groundwater Conservation, Management, and Sustainable Water Usage - AWD INT222 Capstone",
   "main": "server/server.js",
+  "engines": {
+    "node": ">=18 <23"
+  },
   "scripts": {
     "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
     "start": "node server/server.js",
     "build": "npm --prefix client run build",
-    "build:deploy": "npm install && npm --prefix server install && npm --prefix client install && npm --prefix server run prisma:generate && npm --prefix client run build",
-    "start:deploy": "npm --prefix server run prisma:push -- --accept-data-loss && node server/scripts/ensureSeed.js && node server/server.js",
+    "build:deploy": "npm --prefix server install --include=dev && npm --prefix client install --include=dev && npm --prefix server run prisma:generate && npm --prefix client run build",
+    "start:deploy": "npm --prefix server run deploy:push && node server/scripts/ensureSeed.js && node server/server.js",
     "test": "npm --prefix server run test",
     "seed": "npm --prefix server run seed",
     "install:all": "npm install && npm --prefix server install && npm --prefix client install"

@@ -4,7 +4,7 @@ services:
     name: aquaquest-groundwater-conservation
     runtime: node
     plan: free
-    buildCommand: npm run build:deploy
+    buildCommand: NODE_ENV=development npm run build:deploy
     startCommand: npm run start:deploy
     healthCheckPath: /api/v1/health
     envVars:

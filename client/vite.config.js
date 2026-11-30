@@ -5,10 +5,13 @@ export default defineConfig({
   plugins: [react()],
   build: {
     chunkSizeWarningLimit: 1800,
+    sourcemap: false,
+    reportCompressedSize: false,
     rollupOptions: {
       output: {
         manualChunks: {
           phaser: ['phaser'],
+          three: ['three'],
           vendor: ['react', 'react-dom', 'react-router-dom', 'lucide-react', 'socket.io-client']
         }
       }

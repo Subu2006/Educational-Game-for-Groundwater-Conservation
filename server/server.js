@@ -23,6 +23,7 @@ const apiV2Routes = require('./routes/api/v2');
 const { AppError, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 
 const allowedConfiguredOrigins = new Set(
