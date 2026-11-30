@@ -20,8 +20,11 @@ build/
 # Database
 server/prisma/dev.db
 server/prisma/dev.db-journal
+server/prisma/*.db
+server/prisma/*.db-*
 server/dev.db
 server/dev.db-journal
+server/data/local_document_store.json
 
 # Logs
 npm-debug.log*
@@ -34,3 +37,4 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+

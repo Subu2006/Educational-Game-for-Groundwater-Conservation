@@ -1,14 +1,14 @@
-// Prisma Schema for AquaFlow Groundwater Educational Platform
-// Aligned with AWD Unit V (PostgreSQL & Prisma)
+// Prisma Schema for AquaFlow / AquaQuest Groundwater Educational Platform
+// Aligned with AWD INT222 Unit V (PostgreSQL & Prisma ORM)
 // Configured by default for SQLite for zero-config portable local execution,
-// with documented 1-step switch to PostgreSQL for enterprise production.
+// with 1-step switch to PostgreSQL via DATABASE_URL & provider = "postgresql".
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite" // Set to "postgresql" when connecting to PostgreSQL server
+  provider = "sqlite" // Change to "postgresql" for PostgreSQL server deployment
   url      = env("DATABASE_URL")
 }
 
@@ -23,25 +23,67 @@ model User {
   waterConservationScore Int                @default(50)
   totalXp                Int                @default(0)
   level                  Int                @default(1)
+  guardianCoins          Int                @default(100)
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
-  // Relationships
+  // Relationships (1:1, 1:N, M:N)
+  profile                UserProfile?
+  refreshTokens          RefreshToken[]
   gameSessions           GameSession[]
   quizAttempts           QuizAttempt[]
   achievements           UserAchievement[]
+  xpTransactions         XPTransaction[]
+  challengeParticipations ChallengeParticipation[]
   classroomMemberships   ClassroomStudent[]
   createdClassrooms      Classroom[]        @relation("TeacherClassrooms")
   auditLogs              AuditLog[]
+  learningAssessments    LearningAssessment[]
+  conservationPledges    ConservationPledge[] @relation("StudentPledges")
+  verifiedPledges        ConservationPledge[] @relation("VerifiedPledges")
+  knowledgeDiscoveries   KnowledgeDiscovery[]
+  detectiveAttempts      DetectiveAttempt[]
+  dropByDropProgress     DropByDropProgress[]
+  sanctuaryRuns          SanctuaryRun[]
+  notifications          Notification[]
 
   @@index([role])
   @@index([waterConservationScore])
 }
 
+// Explicit 1:1 Relationship with User for personalized basin & audio preferences
+model UserProfile {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  preferredBasin   String   @default("Sunderpur Alluvial Basin")
+  district         String   @default("Pune")
+  dailyGoalLiters  Int      @default(135)
+  soundEnabled     Boolean  @default(true)
+  bio              String?
+  updatedAt        DateTime @updatedAt
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Refresh Token Store with SHA-256 hash & rotation revocation tracking
+model RefreshToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  isRevoked Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 model Classroom {
   id          String             @id @default(uuid())
   name        String
-  code        String             @unique // 6-digit room PIN e.g. "AQUA42"
+  code        String             @unique
   description String?
   teacherId   String
   teacher     User               @relation("TeacherClassrooms", fields: [teacherId], references: [id], onDelete: Cascade)
@@ -67,16 +109,17 @@ model ClassroomStudent {
 }
 
 model ClassroomChallenge {
-  id                       String    @id @default(uuid())
-  classroomId              String
-  title                    String
-  scenarioId               String
-  targetSustainabilityScore Int      @default(80)
-  maxBudget                Float     @default(50000)
-  status                   String    @default("ACTIVE") // ACTIVE, COMPLETED, ARCHIVED
-  createdAt                DateTime  @default(now())
+  id                        String    @id @default(uuid())
+  classroomId               String
+  title                     String
+  scenarioId                String
+  targetSustainabilityScore Int       @default(80)
+  maxBudget                 Float     @default(50000)
+  dueDate                   DateTime?
+  status                    String    @default("ACTIVE") // ACTIVE, COMPLETED, ARCHIVED
+  createdAt                 DateTime  @default(now())
 
-  classroom                Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  classroom                 Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
 }
 
 model GameSession {
@@ -84,35 +127,60 @@ model GameSession {
   userId              String
   mode                String   @default("SANDBOX") // SANDBOX, SCENARIO, CLASSROOM
   scenarioId          String?
-  season              String   @default("MONSOON") // MONSOON, WINTER, SUMMER, DROUGHT
+  season              String   @default("MONSOON")
   currentTurn         Int      @default(1)
   maxTurns            Int      @default(12)
-  initialWaterTable   Float    @default(18.5) // meters below ground level (mbgl)
+  initialWaterTable   Float    @default(18.5)
   currentWaterTable   Float    @default(18.5)
-  annualExtraction    Float    @default(120.0) // million cubic meters (mcm)
+  annualExtraction    Float    @default(120.0)
   annualRecharge      Float    @default(140.0)
-  stageOfExtraction   Float    @default(85.7) // percentage (Extraction / Recharge * 100)
-  waterQualityTds     Float    @default(450.0) // mg/L TDS (Total Dissolved Solids)
-  citizenHappiness    Float    @default(75.0) // 0-100%
-  foodSecurityIndex   Float    @default(80.0) // 0-100%
+  stageOfExtraction   Float    @default(85.7)
+  waterQualityTds     Float    @default(450.0)
+  citizenHappiness    Float    @default(75.0)
+  foodSecurityIndex   Float    @default(80.0)
   budget              Float    @default(50000.0)
   sustainabilityScore Float    @default(65.0)
-  status              String   @default("IN_PROGRESS") // IN_PROGRESS, WON, LOST_DROUGHT, LOST_DEPLETED, ABANDONED
-  decisionsHistory    String   @default("[]") // JSON stringified array of turn actions
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  status              String   @default("IN_PROGRESS")
+  decisionsHistory    String           @default("[]")
+  aquiferStateJson    String           @default("{}")
+  version             Int              @default(1) // Optimistic Concurrency Control (OCC)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
-  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turns               SimulationTurn[]
 
   @@index([userId])
   @@index([status])
+  @@index([userId, status])
+}
+
+// Normalized 1:N turn-by-turn history enforcing (sessionId, turnNumber) uniqueness
+model SimulationTurn {
+  id                  String      @id @default(uuid())
+  sessionId           String
+  turnNumber          Int
+  season              String
+  policiesEnacted     String      @default("[]")
+  waterTableMbgl      Float
+  stageOfExtraction   Float
+  waterQualityTds     Float
+  sustainabilityScore Float
+  budgetRemaining     Float
+  narrative           String
+  createdAt           DateTime    @default(now())
+
+  session             GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, turnNumber])
+  @@index([sessionId])
 }
 
 model Quiz {
   id          String         @id @default(uuid())
   title       String
   topic       String         // AQUIFERS, RECHARGE, IRRIGATION, POLLUTION, GOVERNANCE
-  difficulty  String         @default("BEGINNER") // BEGINNER, INTERMEDIATE, ADVANCED
+  difficulty  String         @default("BEGINNER")
   description String
   createdAt   DateTime       @default(now())
 
@@ -127,7 +195,7 @@ model QuizQuestion {
   id                 String   @id @default(uuid())
   quizId             String
   question           String
-  options            String   // JSON array of strings: '["Option A", "Option B", ...]'
+  options            String
   correctOptionIndex Int
   explanation        String
   practicalTip       String
@@ -143,7 +211,7 @@ model QuizAttempt {
   score          Int
   totalQuestions Int
   passed         Boolean  @default(false)
-  answers        String   // JSON array of selected answers
+  answers        String
   createdAt      DateTime @default(now())
 
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -155,10 +223,10 @@ model QuizAttempt {
 
 model Achievement {
   id               String            @id @default(uuid())
-  code             String            @unique // e.g. "FIRST_RECHARGE", "DROUGHT_SURVIVOR", "WATERSHED_HERO"
+  code             String            @unique
   title            String
   description      String
-  badgeIcon        String            // Icon identifier
+  badgeIcon        String
   xpReward         Int               @default(50)
   createdAt        DateTime          @default(now())
 
@@ -177,11 +245,175 @@ model UserAchievement {
   @@unique([userId, achievementId])
 }
 
+model LearningAssessment {
+  id               String   @id @default(uuid())
+  userId           String
+  phase            String   // PRE or POST
+  knowledgeScore   Float    @default(0)
+  applicationScore Float    @default(0)
+  decisionScore    Float    @default(0)
+  awarenessScore   Float    @default(0)
+  overallScore     Float    @default(0)
+  answersJson      String   @default("[]")
+  createdAt        DateTime @default(now())
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, phase])
+}
+
+model ConservationPledge {
+  id                  String   @id @default(uuid())
+  userId              String
+  title               String
+  category            String   // AUDIT, LEAK_FIX, RWH_DOC, AWARENESS, IRRIGATION
+  reflection          String
+  estimatedLitersYear Int      @default(1000)
+  status              String   @default("SELF_REPORTED") // SELF_REPORTED or VERIFIED
+  verifiedById        String?
+  verificationNote    String?
+  version             Int      @default(1)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user                User     @relation("StudentPledges", fields: [userId], references: [id], onDelete: Cascade)
+  verifiedBy          User?    @relation("VerifiedPledges", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+}
+
+model KnowledgeDiscovery {
+  id         String   @id @default(uuid())
+  userId     String
+  cardCode   String
+  sourceType String   @default("MISSION") // MISSION, EASTER_EGG, DETECTIVE, LAB
+  unlockedAt DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardCode])
+}
+
+model DetectiveAttempt {
+  id            String   @id @default(uuid())
+  userId        String
+  caseId        String
+  diagnosedSource String
+  remediation   String
+  isCorrect     Boolean  @default(false)
+  score         Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO") // ACHIEVEMENT, ALARM, CLASSROOM, VERIFICATION
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model DropByDropProgress {
+  id               String   @id @default(uuid())
+  userId           String
+  levelNumber      Int
+  levelName        String
+  bestStars        Int      @default(1)
+  bestDropsSaved   Int      @default(0)
+  toxicPurified    Int      @default(0)
+  completionsCount Int      @default(1)
+  updatedAt        DateTime @updatedAt
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, levelNumber])
+  @@index([userId])
+}
+
+model SanctuaryRun {
+  id                String   @id @default(uuid())
+  userId            String
+  mode              String   @default("CAMPAIGN") // CAMPAIGN or ZEN
+  score             Int
+  wavesCleared      Int      @default(1)
+  aquiferHealth     Int      @default(100)
+  peakCombo         Int      @default(1)
+  litersEquivalent  Int      @default(0)
+  sanctuaryAwakened Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([score])
+  @@index([userId, createdAt])
+}
+
+// Immutable XP Transaction Audit Ledger (tracks every XP award with idempotency keys)
+model XPTransaction {
+  id         String   @id @default(uuid())
+  userId     String
+  amount     Int
+  reason     String
+  sourceType String   // QUIZ, ASSESSMENT, CARD, DETECTIVE, PLEDGE, DROP_BY_DROP, SANCTUARY, CHALLENGE
+  sourceId   String
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceType, sourceId])
+  @@index([userId, createdAt])
+}
+
+// Daily & Weekly Community Conservation Challenges (Verified from Real DB State)
+model Challenge {
+  id             String                   @id @default(uuid())
+  code           String                   @unique
+  title          String
+  description    String
+  challengeType  String                   @default("DAILY") // DAILY or WEEKLY
+  xpReward       Int                      @default(150)
+  criteriaJson   String                   @default("{}")
+  startDate      DateTime                 @default(now())
+  endDate        DateTime
+  isActive       Boolean                  @default(true)
+  createdAt      DateTime                 @default(now())
+
+  participations ChallengeParticipation[]
+
+  @@index([isActive, endDate])
+}
+
+model ChallengeParticipation {
+  id          String    @id @default(uuid())
+  userId      String
+  challengeId String
+  isCompleted Boolean   @default(false)
+  completedAt DateTime?
+  joinedAt    DateTime  @default(now())
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId])
+  @@index([userId])
+}
+
 model AuditLog {
   id        String   @id @default(uuid())
   userId    String?
-  action    String   // e.g. "USER_LOGIN", "SIMULATION_COMPLETED", "POLICY_ENACTED"
-  details   String   // JSON string
+  action    String
+  details   String
   ipAddress String?
   createdAt DateTime @default(now())
 

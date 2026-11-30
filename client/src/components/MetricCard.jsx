@@ -38,3 +38,4 @@ export default function MetricCard({ label, value, unit, icon: Icon, color = 'te
     </div>
   );
 }
+

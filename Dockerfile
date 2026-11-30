@@ -17,9 +17,10 @@ ENV NODE_ENV=production
 ENV PORT=5000
 
 COPY server/package*.json ./server/
-RUN cd server && npm ci --only=production
+RUN cd server && npm ci
 
 COPY server/ ./server/
+COPY standalone/ ./standalone/
 COPY --from=builder /app/client/dist ./client/dist
 
 # Generate Prisma Client in server
@@ -27,4 +28,5 @@ RUN cd server && npx prisma generate
 
 EXPOSE 5000
 
-CMD ["node", "server/server.js"]
+CMD ["sh", "-c", "cd server && npx prisma db push --accept-data-loss && node scripts/ensureSeed.js && node server.js"]
+

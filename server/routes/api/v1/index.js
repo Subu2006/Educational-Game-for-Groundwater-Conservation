@@ -12,6 +12,8 @@ const analyticsRoutes = require('./analytics.routes');
 const aiAdvisorRoutes = require('./aiAdvisor.routes');
 const telemetryRoutes = require('./telemetry.routes');
 const exportRoutes = require('./export.routes');
+const learningRoutes = require('./learning.routes');
+const adminRoutes = require('./admin.routes');
 
 router.use('/auth', authRoutes);
 router.use('/simulation', simulationRoutes);
@@ -22,13 +24,15 @@ router.use('/analytics', analyticsRoutes);
 router.use('/ai-advisor', aiAdvisorRoutes);
 router.use('/telemetry', telemetryRoutes);
 router.use('/export', exportRoutes);
+router.use('/learning', learningRoutes);
+router.use('/admin', adminRoutes);
 
-// Health check endpoint
 router.get('/health', (req, res) => {
   res.status(200).json({
     status: 'ONLINE',
     version: '1.0.0',
-    service: 'AquaFlow Groundwater Education API',
+    apiVersion: 'v1',
+    service: 'AquaQuest / AquaFlow Groundwater Education API',
     uptime: process.uptime(),
     timestamp: new Date().toISOString()
   });

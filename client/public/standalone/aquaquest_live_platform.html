@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AquaQuest: Guardians of the Hidden Aquifer — Educational Game for Groundwater Conservation</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #06131f;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(12, 31, 48, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+    }
+    .glass-bright {
+      background: rgba(15, 39, 60, 0.9);
+      border: 1px solid rgba(45, 212, 191, 0.28);
+    }
+    input[type="range"] {
+      accent-color: #2dd4bf;
+    }
+    .tab-active {
+      background: linear-gradient(135deg, #0284c7, #0d9488);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(13, 148, 136, 0.35);
+    }
+    .toast-enter {
+      animation: slideUp 0.25s ease-out;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 glass border-b border-sky-500/20">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-teal-500 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-lg">
+          AQ
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">
+            AquaQuest <span class="text-teal-300 font-semibold hidden sm:inline">• Living Watershed</span>
+          </h1>
+          <p class="text-[11px] text-sky-200/75">Educational Game for Groundwater Conservation</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-wrap items-center gap-1.5" aria-label="Main Navigation">
+        <button id="nav-play" class="nav-btn tab-active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition">Watershed Game</button>
+        <button id="nav-lab" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/80 transition">Hydro-Lab</button>
+        <button id="nav-mentor" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/80 transition">Dr. Jal AI</button>
+        <button id="nav-dash" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/80 transition">Dashboards</button>
+        <button id="nav-india" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/80 transition">India &amp; INT222</button>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <div class="hidden md:flex items-center gap-2 bg-slate-900/80 px-3 py-1.5 rounded-lg border border-sky-500/20 text-xs">
+          <span class="text-teal-300 font-bold" id="hdr-rank">Water Explorer</span>
+          <span class="text-slate-400">|</span>
+          <span class="text-sky-300 font-semibold"><span id="hdr-xp">0</span> XP</span>
+        </div>
+        <button id="btn-sound" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs font-medium text-sky-200 border border-slate-700" title="Toggle synthesized audio">
+          Sound: ON
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 space-y-5">
+
+    <!-- ===================== VIEW 1: WATERSHED GAME ===================== -->
+    <section id="view-play" class="space-y-5">
+      <!-- Chapter Selector Strip -->
+      <div class="glass rounded-2xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-teal-300">Campaign Chapters (Neer Valley &amp; Real-World Basins)</h2>
+            <p class="text-xs text-slate-400">Select a basin, inspect the Subsurface X-Ray, deploy interventions within budget, and simulate seasonal cycles.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30 font-semibold" id="season-pill">Season 0</span>
+            <span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold" id="budget-pill">Budget: 420 Cr</span>
+          </div>
+        </div>
+        <div id="chapter-list" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2"></div>
+      </div>
+
+      <!-- Dual-Layer Canvas + KPI HUD + Intervention Panel -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left 8 Cols: Interactive Split-Layer Canvas & Hydrograph -->
+        <div class="lg:col-span-8 space-y-4">
+          <div class="glass-bright rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-lg font-bold text-white" id="chapter-title">Ch.1: Catch Every Drop</h3>
+                <p class="text-xs text-sky-200/80" id="chapter-subtitle">Surya Nagar (Urban Concrete Basin)</p>
+              </div>
+              <div class="flex items-center gap-3 bg-slate-950/60 px-3 py-1.5 rounded-xl border border-sky-500/20">
+                <span class="text-xs font-semibold text-sky-300">Surface</span>
+                <input id="xray-slider" type="range" min="0" max="100" value="55" class="w-28 sm:w-36 cursor-pointer" aria-label="Surface to Subsurface X-Ray slider" />
+                <span class="text-xs font-semibold text-teal-300">X-Ray</span>
+              </div>
+            </div>
+
+            <!-- Interactive 60fps HTML5 Canvas -->
+            <div id="canvas-wrap" class="relative w-full h-72 sm:h-80 rounded-xl overflow-hidden border border-sky-400/25 bg-slate-950">
+              <canvas id="watershed-canvas" class="w-full h-full block"></canvas>
+              <div class="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5 pointer-events-none">
+                <span id="badge-cgwb" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900/85 text-amber-300 border border-amber-400/40">CGWB: Over-Exploited</span>
+                <span id="badge-weather" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-900/85 text-sky-200 border border-sky-400/30">Weather: Normal Monsoon</span>
+              </div>
+              <div class="absolute bottom-2.5 right-2.5 bg-slate-950/80 px-2.5 py-1 rounded-md text-[11px] text-slate-300 border border-slate-700/80 pointer-events-none">
+                Water Table: <strong id="canvas-depth" class="text-teal-300">21.0 m</strong> bgl
+              </div>
+            </div>
+
+            <!-- 4 KPI Readout Strip -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="bg-slate-900/75 rounded-xl p-3 border border-slate-800">
+                <div class="text-[11px] text-slate-400">Aquifer Health</div>
+                <div class="text-xl font-extrabold text-sky-300" id="kpi-health">60%</div>
+                <div class="text-[10px] text-slate-400" id="kpi-depth-target">Target: ≤ 17.5m</div>
+              </div>
+              <div class="bg-slate-900/75 rounded-xl p-3 border border-slate-800">
+                <div class="text-[11px] text-slate-400">Water Quality</div>
+                <div class="text-xl font-extrabold text-emerald-300" id="kpi-quality">74/100</div>
+                <div class="text-[10px] text-slate-400" id="kpi-quality-target">Target: ≥ 72</div>
+              </div>
+              <div class="bg-slate-900/75 rounded-xl p-3 border border-slate-800">
+                <div class="text-[11px] text-slate-400">Extraction Stage</div>
+                <div class="text-xl font-extrabold text-amber-300" id="kpi-stage">115%</div>
+                <div class="text-[10px] text-slate-400">Safe: ≤ 70%</div>
+              </div>
+              <div class="bg-slate-900/75 rounded-xl p-3 border border-slate-800">
+                <div class="text-[11px] text-slate-400">Sustainability</div>
+                <div class="text-xl font-extrabold text-teal-300" id="kpi-score">64/100</div>
+                <div class="text-[10px] text-slate-400" id="kpi-score-target">Target: ≥ 74</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hydrograph + 2050 Time-Lapse Panel -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="glass rounded-2xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-sky-300">Seasonal Hydrograph</h4>
+                <span class="text-[11px] text-slate-400">Recharge vs Extraction</span>
+              </div>
+              <div class="relative h-48">
+                <canvas id="hydro-chart"></canvas>
+              </div>
+            </div>
+
+            <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-teal-300">2050 Time-Lapse Generational Lens</h4>
+                  <button id="btn-timelapse" class="px-2.5 py-1 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 text-xs font-semibold border border-teal-400/30 transition">
+                    Project 20 Years
+                  </button>
+                </div>
+                <p class="text-[11px] text-slate-400 mb-3">Simulated educational projection of your current extraction-to-recharge trajectory across 1, 5, 10, and 20 years.</p>
+                <div id="timelapse-grid" class="grid grid-cols-2 gap-2 text-xs"></div>
+              </div>
+              <p class="text-[10px] text-slate-500 mt-2">Note: Educational scenario projection, not a literal hydrological forecast.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 4 Cols: Mission Brief, Interventions & Actions -->
+        <div class="lg:col-span-4 space-y-4">
+          <div class="glass rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-teal-300">Mission Objective</h4>
+              <span id="mission-status-badge" class="text-[11px] font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-200">In Progress</span>
+            </div>
+            <p id="chapter-objective" class="text-xs text-slate-300 leading-relaxed"></p>
+
+            <div class="pt-2 border-t border-slate-800 space-y-2">
+              <label for="weather-select" class="block text-xs font-semibold text-sky-200">Seasonal Climate Condition</label>
+              <select id="weather-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-400">
+                <option value="normal">Normal Monsoon (100% Rain)</option>
+                <option value="drought">El Nino Weak Monsoon (-40% Rain)</option>
+                <option value="cloudburst">Urban Cloudburst (+25% Rain, High Runoff)</option>
+                <option value="good">Abundant Monsoon (+20% Rain)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-sky-300">Conservation Interventions</h4>
+              <span class="text-xs text-amber-300 font-semibold" id="selected-cost">Cost: 0 Cr</span>
+            </div>
+            <div id="intervention-list" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+
+            <div class="pt-2 flex gap-2">
+              <button id="btn-simulate" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-teal-400 to-sky-400 hover:from-teal-300 hover:to-sky-300 text-slate-950 font-extrabold text-sm shadow-lg transition">
+                Simulate Season
+              </button>
+              <button id="btn-reset-chapter" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 2: HYDRO-LAB SIMULATORS ===================== -->
+    <section id="view-lab" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Lab 1: Rooftop RWH Calculator -->
+        <div class="glass-bright rounded-2xl p-5 space-y-4">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">Hydro-Lab 01</span>
+            <h2 class="text-lg font-bold text-white">Rooftop Rainwater Harvesting Calculator</h2>
+            <p class="text-xs text-slate-400 mt-1">Formula: Rainfall (mm) × Roof Area (m²) × Runoff Coeff × Efficiency</p>
+          </div>
+          <div class="space-y-3 text-xs">
+            <div>
+              <div class="flex justify-between mb-1"><label for="rwh-rain">Annual Rainfall (mm)</label><strong id="rwh-rain-val" class="text-sky-300">800 mm</strong></div>
+              <input id="rwh-rain" type="range" min="100" max="2500" step="50" value="800" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><label for="rwh-area">Roof Area (m²)</label><strong id="rwh-area-val" class="text-sky-300">120 m²</strong></div>
+              <input id="rwh-area" type="range" min="20" max="1000" step="10" value="120" class="w-full" />
+            </div>
+            <div>
+              <label for="rwh-surface" class="block mb-1">Roof Surface Type (Runoff Coefficient)</label>
+              <select id="rwh-surface" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+                <option value="0.85">Concrete / RCC Slab (0.85)</option>
+                <option value="0.90">Metal / GI Sheet (0.90)</option>
+                <option value="0.75">Clay / Ceramic Tiles (0.75)</option>
+                <option value="0.50">Green Vegetated Roof (0.50)</option>
+              </select>
+            </div>
+          </div>
+          <div class="bg-slate-950/70 rounded-xl p-4 border border-teal-500/25 space-y-2">
+            <div class="flex justify-between text-xs"><span class="text-slate-400">Harvestable Potential:</span><strong id="rwh-net" class="text-teal-300 text-base">73,440 L/yr</strong></div>
+            <div class="flex justify-between text-xs"><span class="text-slate-400">Recommended Storage Tank:</span><strong id="rwh-tank" class="text-sky-300">18,500 L</strong></div>
+            <div class="flex justify-between text-xs"><span class="text-slate-400">Family Water Days (4 persons):</span><strong id="rwh-days" class="text-emerald-300">136 days</strong></div>
+          </div>
+        </div>
+
+        <!-- Lab 2: Soil Percolation & Runoff Lab -->
+        <div class="glass-bright rounded-2xl p-5 space-y-4">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-sky-300">Hydro-Lab 02</span>
+            <h2 class="text-lg font-bold text-white">Soil Permeability &amp; Runoff Lab</h2>
+            <p class="text-xs text-slate-400 mt-1">Compare how land surfaces partition 100 mm of storm rain into aquifer recharge vs. surface runoff.</p>
+          </div>
+          <div id="soil-lab-buttons" class="grid grid-cols-2 gap-2"></div>
+          <div class="bg-slate-950/70 rounded-xl p-4 border border-sky-500/25 space-y-3">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300 font-semibold" id="soil-active-name">Alluvial Sand &amp; Gravel</span>
+              <span class="text-teal-300 font-bold" id="soil-perc-pct">82% Infiltration</span>
+            </div>
+            <div class="w-full h-5 rounded-full bg-slate-800 overflow-hidden flex">
+              <div id="soil-bar-infil" class="h-full bg-gradient-to-r from-teal-400 to-sky-400 transition-all duration-500" style="width: 82%"></div>
+              <div id="soil-bar-runoff" class="h-full bg-amber-500/80 transition-all duration-500" style="width: 18%"></div>
+            </div>
+            <div class="flex justify-between text-[11px]">
+              <span class="text-teal-300">Aquifer Recharge: <strong id="soil-infil-mm">82 mm</strong></span>
+              <span class="text-amber-300">Wasted Runoff: <strong id="soil-runoff-mm">18 mm</strong></span>
+            </div>
+            <p id="soil-desc" class="text-xs text-slate-400 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Lab 3: Virtual Groundwater Quality Analyzer -->
+        <div class="glass-bright rounded-2xl p-5 space-y-4">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Hydro-Lab 03</span>
+            <h2 class="text-lg font-bold text-white">Groundwater Quality Analyzer</h2>
+            <p class="text-xs text-slate-400 mt-1">Educational diagnostic tool (not a real drinking-water test). Inspect virtual well samples.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button data-sample="clean" class="sample-btn px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-500/40 text-xs font-semibold">Village Well A</button>
+            <button data-sample="industrial" class="sample-btn px-3 py-1.5 rounded-lg bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-semibold">Industrial Zone B</button>
+            <button data-sample="coastal" class="sample-btn px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-200 border border-amber-500/40 text-xs font-semibold">Coastal Borewell C</button>
+          </div>
+          <div id="wq-results" class="bg-slate-950/70 rounded-xl p-4 border border-slate-700 space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 3: DR. JAL AI MENTOR (RAG) ===================== -->
+    <section id="view-mentor" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-8 glass-bright rounded-2xl p-5 flex flex-col h-[540px]">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-teal-400 to-sky-500 text-slate-950 font-extrabold flex items-center justify-center">DJ</div>
+            <div>
+              <h2 class="text-base font-bold text-white">Dr. Jal — Socratic AI Hydro-Mentor (RAG)</h2>
+              <p class="text-xs text-teal-300">Grounded in CGWB 2025 &amp; Hydrogeology Knowledge Chunks • Live Game-State Aware</p>
+            </div>
+          </div>
+          <span class="text-[11px] px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">Cosine RAG Active</span>
+        </div>
+
+        <div id="mentor-messages" class="flex-1 overflow-y-auto py-4 space-y-3 text-sm"></div>
+
+        <div class="pt-3 border-t border-slate-800 space-y-2">
+          <div class="flex flex-wrap gap-1.5">
+            <button class="mentor-chip text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-200 border border-slate-700">Why is India's groundwater stressed?</button>
+            <button class="mentor-chip text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-200 border border-slate-700">How does a cone of depression form?</button>
+            <button class="mentor-chip text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-200 border border-slate-700">Explain saltwater intrusion</button>
+            <button class="mentor-chip text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-200 border border-slate-700">Can artificial recharge pollute wells?</button>
+          </div>
+          <form id="mentor-form" class="flex gap-2">
+            <input id="mentor-input" type="text" placeholder="Ask Dr. Jal about your current basin, RWH formula, or pollution..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-teal-400" />
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-sm transition">Ask</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="lg:col-span-4 glass rounded-2xl p-5 space-y-3">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-teal-300">RAG Knowledge Corpus</h3>
+        <p class="text-xs text-slate-400">Every answer retrieves top matching hydrogeology chunks via term-vector cosine similarity and cites them explicitly.</p>
+        <div id="rag-cards" class="space-y-2.5 max-h-[430px] overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 4: ROLE DASHBOARDS ===================== -->
+    <section id="view-dash" class="hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 glass rounded-2xl p-4">
+        <div>
+          <h2 class="text-base font-bold text-white">Multi-Stakeholder Platform Dashboards (RBAC Showcase)</h2>
+          <p class="text-xs text-slate-400">Switch roles to explore Student Cockpit, Teacher Climate Director, and Printable Impact Certificate.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="role-student" class="role-btn tab-active px-3 py-1.5 rounded-lg text-xs font-semibold">Student Cockpit</button>
+          <button id="role-teacher" class="role-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300">Teacher Command Center</button>
+        </div>
+      </div>
+
+      <!-- Student Cockpit -->
+      <div id="panel-student" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 glass rounded-2xl p-5 space-y-4">
+          <h3 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Guardian Progress &amp; Badges</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+              <div class="text-[11px] text-slate-400">Current Rank</div>
+              <div class="text-base font-bold text-white" id="dash-rank">Water Explorer</div>
+            </div>
+            <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+              <div class="text-[11px] text-slate-400">Chapters Cleared</div>
+              <div class="text-base font-bold text-sky-300" id="dash-cleared">0 / 6</div>
+            </div>
+          </div>
+          <div>
+            <div class="text-xs font-semibold text-slate-300 mb-2">Earned Achievements</div>
+            <div id="badge-grid" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-800 space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-sky-300">Real-World Conservation Action Pledge</h4>
+            <form id="pledge-form" class="flex gap-2">
+              <input id="pledge-input" type="text" placeholder="e.g., Fix leaking hostel tap (30L/day)" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white" />
+              <button type="submit" class="px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">Log Pledge</button>
+            </form>
+            <ul id="pledge-list" class="space-y-1.5 text-xs text-slate-300"></ul>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 glass-bright rounded-2xl p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Conservation Impact Certificate (Unit VI SVG Renderer)</h3>
+              <p class="text-xs text-slate-400">Personalize and download your dynamic SVG certificate.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="cert-name" type="text" value="Groundwater Guardian" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-44" />
+              <button id="btn-download-cert" class="px-3 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-xs">Download SVG</button>
+            </div>
+          </div>
+          <div id="cert-preview" class="w-full rounded-xl overflow-hidden border border-teal-400/30 bg-slate-950"></div>
+        </div>
+      </div>
+
+      <!-- Teacher Command Center -->
+      <div id="panel-teacher" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-6 glass-bright rounded-2xl p-5 space-y-4">
+          <h3 class="text-sm font-bold text-amber-300 uppercase tracking-wider">Live Classroom "Climate Shock" Director (Socket.IO)</h3>
+          <p class="text-xs text-slate-300">Trigger a real-time climate shock into the active Watershed Game simulation to test student resilience under crisis.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <button data-shock="drought" class="shock-btn p-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-left">
+              <div class="text-xs font-bold text-amber-300">El Nino Drought</div>
+              <div class="text-[11px] text-slate-300 mt-1">-40% Monsoon Rain</div>
+            </button>
+            <button data-shock="cloudburst" class="shock-btn p-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-left">
+              <div class="text-xs font-bold text-sky-300">Urban Cloudburst</div>
+              <div class="text-[11px] text-slate-300 mt-1">Heavy Runoff Surge</div>
+            </button>
+            <button data-shock="normal" class="shock-btn p-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-left">
+              <div class="text-xs font-bold text-emerald-300">Restore Normal</div>
+              <div class="text-[11px] text-slate-300 mt-1">100% Baseline Rain</div>
+            </button>
+          </div>
+          <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+            <div class="text-xs text-slate-300">Export session telemetry &amp; scores as CSV report:</div>
+            <button id="btn-export-csv" class="px-4 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-xs">Export CSV Report</button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 glass rounded-2xl p-5 space-y-3">
+          <h3 class="text-sm font-bold text-sky-300 uppercase tracking-wider">Learning Gap &amp; Misconception Tracker</h3>
+          <p class="text-xs text-slate-400">Tracks live performance across your current session attempts.</p>
+          <div id="teacher-attempt-log" class="space-y-2 text-xs max-h-60 overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 5: INDIA CGWB DATA & INT222 ARCHITECTURE ===================== -->
+    <section id="view-india" class="hidden space-y-5">
+      <div class="glass-bright rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">Real-World Grounding</span>
+            <h2 class="text-lg font-bold text-white">India's Dynamic Ground Water Resources Assessment (2025)</h2>
+          </div>
+          <span class="text-xs text-slate-400">Source: Central Ground Water Board (CGWB) / PIB (2025)</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-sky-500/20">
+            <div class="text-[11px] text-slate-400">Annual Recharge</div>
+            <div class="text-xl font-extrabold text-sky-300">448.52</div>
+            <div class="text-[11px] text-slate-400">BCM</div>
+          </div>
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-teal-500/20">
+            <div class="text-[11px] text-slate-400">Extractable Resource</div>
+            <div class="text-xl font-extrabold text-teal-300">407.75</div>
+            <div class="text-[11px] text-slate-400">BCM</div>
+          </div>
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-amber-500/20">
+            <div class="text-[11px] text-slate-400">Annual Extraction</div>
+            <div class="text-xl font-extrabold text-amber-300">247.22</div>
+            <div class="text-[11px] text-slate-400">BCM</div>
+          </div>
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-indigo-500/20">
+            <div class="text-[11px] text-slate-400">Extraction Stage</div>
+            <div class="text-xl font-extrabold text-indigo-300">60.63%</div>
+            <div class="text-[11px] text-slate-400">National Avg</div>
+          </div>
+          <div class="bg-slate-900/80 p-3.5 rounded-xl border border-rose-500/20 col-span-2 sm:col-span-1">
+            <div class="text-[11px] text-slate-400">Over-Exploited Units</div>
+            <div class="text-xl font-extrabold text-rose-300">730</div>
+            <div class="text-[11px] text-slate-400">of 6,762 units</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-5 space-y-3">
+        <h3 class="text-sm font-bold uppercase tracking-wider text-sky-300">INT222: Advanced Web Development — Complete Syllabus Implementation Map</h3>
+        <div id="syllabus-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- In-page Toast Container -->
+  <div id="toast-box" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. GROUNDED DATA & DETERMINISTIC HYDROLOGICAL ENGINE
+    // =========================================================================
+    const INTERVENTIONS = [
+      { id: 'rwh_rooftop', name: 'Rooftop Rainwater Harvesting', cost: 120, rechargeBonus: 18, extractionDelta: -6, qualityDelta: 2, economyDelta: 1, tag: 'Recharge', desc: 'Captures rooftop monsoon rain into filtered recharge pits.' },
+      { id: 'permeable_pavers', name: 'Permeable Pavements & Bioswales', cost: 150, rechargeBonus: 22, extractionDelta: 0, qualityDelta: 4, economyDelta: 2, tag: 'Urban', desc: 'Replaces concrete with porous surfaces that boost soil percolation.' },
+      { id: 'drip_irrigation', name: 'Precision Drip Irrigation', cost: 140, rechargeBonus: 4, extractionDelta: -26, qualityDelta: 3, economyDelta: 6, tag: 'Farming', desc: 'Cuts agricultural pumping sharply while sustaining crop yields.' },
+      { id: 'check_dam', name: 'Check Dam & Percolation Tank', cost: 200, rechargeBonus: 32, extractionDelta: 0, qualityDelta: 3, economyDelta: 4, tag: 'Watershed', desc: 'Slows seasonal runoff across slopes to maximize aquifer recharge.' },
+      { id: 'crop_diversification', name: 'Low-Water Crop Diversification', cost: 90, rechargeBonus: 2, extractionDelta: -20, qualityDelta: 4, economyDelta: 3, tag: 'Policy', desc: 'Shifts water-intensive crops toward resilient millets and pulses.' },
+      { id: 'zld_treatment', name: 'Zero-Liquid-Discharge (ZLD) Plant', cost: 220, rechargeBonus: 5, extractionDelta: -12, qualityDelta: 28, economyDelta: -2, tag: 'Quality', desc: 'Stops industrial chemical plumes from leaching into aquifers.' },
+      { id: 'coastal_injection_well', name: 'Freshwater Injection Barrier', cost: 210, rechargeBonus: 24, extractionDelta: -5, qualityDelta: 18, economyDelta: 2, tag: 'Coastal', desc: 'Restores coastal hydraulic head to push back seawater intrusion.' },
+      { id: 'borewell_regulation', name: 'Smart Borewell Metering & Quota', cost: 80, rechargeBonus: 0, extractionDelta: -18, qualityDelta: 5, economyDelta: -3, tag: 'Governance', desc: 'Prevents overlapping cones of depression from unchecked pumping.' }
+    ];
+
+    const SOIL_PROFILES = {
+      alluvial_sand: { name: 'Alluvial Sand & Gravel', permeability: 0.82, desc: 'High porosity allows rapid monsoon percolation into unconfined aquifers, ideal for recharge pits.' },
+      loamy_soil: { name: 'Loamy Agricultural Soil', permeability: 0.58, desc: 'Balanced infiltration and moisture retention; sensitive to over-pumping during dry summers.' },
+      hard_rock_basalt: { name: 'Deccan Hard Rock (Fractured)', permeability: 0.34, desc: 'Low natural infiltration; requires check dams and percolation tanks to slow surface runoff.' },
+      urban_concrete: { name: 'Urban Impervious Concrete', permeability: 0.14, desc: 'Blocks 86% of rain from reaching soil, causing storm flooding while underlying aquifers shrink.' },
+      coastal_sand: { name: 'Coastal Alluvium (Saline Risk)', permeability: 0.72, desc: 'Permeable coastal aquifer vulnerable to seawater intrusion if freshwater table drops too low.' }
+    };
+
+    const CHAPTERS = [
+      { id: 'ch1', num: 1, title: 'Catch Every Drop', region: 'Surya Nagar (Urban Concrete)', soilType: 'urban_concrete', baseRainfallMm: 840, baseExtraction: 44, waterTableDepthM: 21, waterQuality: 74, economyScore: 76, budget: 420, pollutionPressure: 3, coastalRisk: false, objective: 'Urban concrete turns monsoon rain into wasted runoff. Deploy rooftop RWH and permeable pavements to lift the water table to ≤ 17.5m and reach Sustainability ≥ 74.', target: { maxDepthM: 17.5, minQuality: 72, minSustainability: 74 } },
+      { id: 'ch2', num: 2, title: 'The Vanishing Well', region: 'Harit Valley (Farming Belt)', soilType: 'alluvial_sand', baseRainfallMm: 680, baseExtraction: 62, waterTableDepthM: 26, waterQuality: 78, economyScore: 80, budget: 440, pollutionPressure: 2, coastalRisk: false, objective: 'Heavy borewell pumping is creating overlapping cones of depression. Adopt drip irrigation, crop diversification, and metering to restore depth ≤ 21.5m.', target: { maxDepthM: 21.5, minQuality: 75, minSustainability: 75 } },
+      { id: 'ch3', num: 3, title: 'Reviving the Underground', region: 'Deccan Ridge (Hard Rock)', soilType: 'hard_rock_basalt', baseRainfallMm: 610, baseExtraction: 38, waterTableDepthM: 24, waterQuality: 76, economyScore: 68, budget: 460, pollutionPressure: 2, coastalRisk: false, objective: 'Fractured basalt limits natural percolation. Construct check dams and rooftop recharge pits to bring depth ≤ 19.5m.', target: { maxDepthM: 19.5, minQuality: 74, minSustainability: 74 } },
+      { id: 'ch4', num: 4, title: 'The Toxic Plume', region: 'Loha Industrial Corridor', soilType: 'loamy_soil', baseRainfallMm: 760, baseExtraction: 46, waterTableDepthM: 19, waterQuality: 48, economyScore: 82, budget: 480, pollutionPressure: 11, coastalRisk: false, objective: 'Untreated industrial leachate is contaminating drinking wells. Deploy Zero-Liquid-Discharge treatment and safe recharge to raise Water Quality ≥ 72.', target: { maxDepthM: 17.5, minQuality: 72, minSustainability: 74 } },
+      { id: 'ch5', num: 5, title: 'The Salt Line', region: 'Neel Coast (Coastal Basin)', soilType: 'coastal_sand', baseRainfallMm: 920, baseExtraction: 54, waterTableDepthM: 23, waterQuality: 58, economyScore: 74, budget: 500, pollutionPressure: 3, coastalRisk: true, objective: 'Seawater is creeping inland as coastal pumping lowers hydraulic pressure. Build freshwater injection barriers and pumping quotas to push back salinity.', target: { maxDepthM: 18.5, minQuality: 72, minSustainability: 75 } },
+      { id: 'ch6', num: 6, title: 'The Shared Basin', region: 'Basin Zero (Regional Co-op)', soilType: 'loamy_soil', baseRainfallMm: 720, baseExtraction: 58, waterTableDepthM: 25, waterQuality: 64, economyScore: 75, budget: 560, pollutionPressure: 6, coastalRisk: false, objective: 'Balance urban, farming, and industrial stakeholders sharing one finite aquifer. Achieve Sustainability ≥ 78 and depth ≤ 19.0m.', target: { maxDepthM: 19.0, minQuality: 74, minSustainability: 78 } }
+    ];
+
+    const WEATHERS = {
+      normal: { name: 'Normal Monsoon', rainfallMultiplier: 1.0, shockPenalty: 0 },
+      drought: { name: 'El Nino Drought (-40%)', rainfallMultiplier: 0.6, shockPenalty: 1.5 },
+      cloudburst: { name: 'Urban Cloudburst', rainfallMultiplier: 1.25, shockPenalty: 0.4 },
+      good: { name: 'Abundant Monsoon (+20%)', rainfallMultiplier: 1.2, shockPenalty: -0.4 }
+    };
+
+    const RAG_CHUNKS = [
+      { id: 'cgwb-2025', title: 'India Groundwater Assessment (2025)', source: 'CGWB / PIB', tags: ['india', 'cgwb', 'stressed', 'statistics', 'extraction', 'recharge', 'over-exploited'], content: 'India records 448.52 BCM Annual Groundwater Recharge, 407.75 BCM Extractable Resource, and 247.22 BCM Annual Extraction (60.63% stage). 730 of 6,762 assessment units are over-exploited.' },
+      { id: 'rwh-math', title: 'Rooftop RWH Formula', source: 'CGWB Recharge Manual', tags: ['rainwater', 'harvesting', 'rwh', 'roof', 'formula', 'litres', 'calculate'], content: 'Harvestable Water (Litres) = Rainfall (mm) × Roof Area (m²) × Runoff Coefficient. Always include first-flush diverters and filtration before recharging an aquifer.' },
+      { id: 'cone-dep', title: 'Cone of Depression & Drip Irrigation', source: 'Hydrogeology Fundamentals', tags: ['borewell', 'cone', 'depression', 'pumping', 'farming', 'drip', 'well'], content: 'Pumping faster than natural replenishment drops the water table sharply around a borewell, forming a Cone of Depression that can dry up neighboring shallower wells.' },
+      { id: 'pollution-safe', title: 'Safe Artificial Recharge & Plumes', source: 'CGWB Water Quality Guidance', tags: ['pollution', 'plume', 'pollute', 'artificial', 'recharge', 'nitrate', 'tds', 'zld'], content: 'Artificial recharge is not automatically safe everywhere: channeling untreated runoff or industrial effluent into recharge pits can contaminate drinking aquifers. Treat and filter source water first.' },
+      { id: 'saltwater', title: 'Coastal Saltwater Intrusion', source: 'Coastal Hydrogeology', tags: ['saltwater', 'saline', 'intrusion', 'coastal', 'seawater', 'injection'], content: 'Over-pumping coastal aquifers reduces freshwater hydraulic head, allowing denser seawater to migrate inland. Freshwater injection barriers and extraction caps reverse intrusion.' },
+      { id: 'soil-perm', title: 'Soil Permeability & Urban Concrete', source: 'Watershed Hydrology', tags: ['soil', 'concrete', 'clay', 'sand', 'percolation', 'runoff', 'urban'], content: 'Sand and gravel allow rapid percolation, whereas impervious concrete blocks up to 86% of rainfall, turning potential groundwater recharge into storm runoff.' }
+    ];
+
+    const SYLLABUS_UNITS = [
+      { unit: 'Unit I (CO1)', title: 'Node.js Core & Data I/O', items: 'HydroEventBus (EventEmitter + Callbacks), fs JSON scenario loader, Streams + Zlib gzipped CSV export & replay snapshot compression.' },
+      { unit: 'Unit II (CO2)', title: 'Express & HTTP Services', items: 'Modular Express v1/v2 Routers, express-validator payload checks, centralized error handler, standalone raw Node http telemetry microservice.' },
+      { unit: 'Unit III (CO3)', title: 'Socket.IO, Middleware & Security', items: 'Socket.IO Shared Basin 4-role multiplayer & chat, Teacher Climate Shock broadcast, JWT + HttpOnly cookies + express-session, RBAC, Helmet.' },
+      { unit: 'Unit IV (CO4)', title: 'MongoDB & Mongoose', items: 'Flexible Mongoose schemas (MissionScenario, SimulationSnapshot, KnowledgeCard, AITutorSession), CRUD, and reusable paginateModel() helper.' },
+      { unit: 'Unit V (CO5)', title: 'PostgreSQL & Prisma ORM', items: 'Relational Prisma schema (User, Classroom, Enrollment, MissionAttempt, Achievement, WaterPledge, AuditLog) + raw init.sql CRUD script.' },
+      { unit: 'Unit VI (CO6)', title: 'Testing, Deployment & LLM/RAG', items: 'Automated node:test + Jest/Supertest suites, API v1/v2 versioning, SVG Impact Certificate renderer, OpenAI + Embeddings RAG Hydro-Mentor, Docker & GitHub Actions.' }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & WEB AUDIO SYNTH
+    // =========================================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playTone(freq, duration = 0.12, type = 'sine', gainVal = 0.06) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_e) {}
+    }
+
+    const appState = {
+      activeChapterIdx: 0,
+      sim: null,
+      selectedInterventions: new Set(),
+      history: [],
+      xp: 0,
+      clearedChapters: new Set(),
+      badges: new Set(['WATER_EXPLORER']),
+      pledges: ['Turn off tap while brushing (saves ~12 L/day)'],
+      attemptLog: [],
+      xrayPct: 55
+    };
+
+    function getRank(xp) {
+      if (xp >= 900) return 'Master Water Steward';
+      if (xp >= 550) return 'Groundwater Guardian';
+      if (xp >= 300) return 'Water Strategist';
+      if (xp >= 120) return 'Aquifer Apprentice';
+      return 'Water Explorer';
+    }
+
+    function showToast(msg, tone = 'teal') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      const border = tone === 'amber' ? 'border-amber-400/50 text-amber-200' : 'border-teal-400/50 text-teal-200';
+      el.className = `toast-enter glass-bright px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl border ${border}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    function loadChapter(idx) {
+      appState.activeChapterIdx = idx;
+      const ch = CHAPTERS[idx];
+      appState.selectedInterventions.clear();
+      appState.sim = {
+        ...ch,
+        seasonNumber: 0,
+        effectiveRecharge: Math.round((ch.baseRainfallMm / 25) * SOIL_PROFILES[ch.soilType].permeability),
+        effectiveExtraction: ch.baseExtraction,
+        netBalance: -10,
+        aquiferHealth: Math.round(100 - ((ch.waterTableDepthM - 3) / 45) * 100),
+        extractionStagePct: Number(((ch.baseExtraction / Math.max(1, (ch.baseRainfallMm / 25) * SOIL_PROFILES[ch.soilType].permeability)) * 100).toFixed(1)),
+        cgwbCategory: 'Over-Exploited',
+        sustainabilityScore: 62,
+        weather: 'Normal Monsoon'
+      };
+      appState.history = [{
+        season: 'S0',
+        recharge: appState.sim.effectiveRecharge,
+        extraction: appState.sim.effectiveExtraction,
+        depth: appState.sim.waterTableDepthM
+      }];
+      renderAllGameUI();
+      updateTimelapse();
+      updateHydroChart();
+    }
+
+    function runSimulationSeason() {
+      const ch = CHAPTERS[appState.activeChapterIdx];
+      const weatherKey = document.getElementById('weather-select').value;
+      const weather = WEATHERS[weatherKey] || WEATHERS.normal;
+      const activeItems = [...appState.selectedInterventions].map((id) => INTERVENTIONS.find((i) => i.id === id)).filter(Boolean);
+      const totalCost = activeItems.reduce((s, i) => s + i.cost, 0);
+
+      if (totalCost > appState.sim.budget) {
+        playTone(220, 0.2, 'sawtooth', 0.05);
+        showToast('Selected interventions exceed remaining basin budget!', 'amber');
+        return;
+      }
+
+      const soil = SOIL_PROFILES[appState.sim.soilType];
+      const rechargeBonus = activeItems.reduce((s, i) => s + i.rechargeBonus, 0);
+      const extractionDelta = activeItems.reduce((s, i) => s + i.extractionDelta, 0);
+      const qualityDelta = activeItems.reduce((s, i) => s + i.qualityDelta, 0);
+      const economyDelta = activeItems.reduce((s, i) => s + i.economyDelta, 0);
+
+      const rain = appState.sim.baseRainfallMm * weather.rainfallMultiplier;
+      const effectiveRecharge = Math.max(0, (rain / 25) * soil.permeability + rechargeBonus * 0.85);
+      const effectiveExtraction = Math.max(8, appState.sim.baseExtraction + extractionDelta);
+      const netBalance = effectiveRecharge - effectiveExtraction - 4.5;
+
+      const nextDepth = Number(Math.max(3, Math.min(48, appState.sim.waterTableDepthM - netBalance * 0.14 + weather.shockPenalty)).toFixed(2));
+      const aquiferHealth = Math.round(Math.max(0, Math.min(100, 100 - ((nextDepth - 3) / 45) * 100)));
+      const salinityDrift = appState.sim.coastalRisk && nextDepth > 20 ? -8 : 0;
+      const nextQuality = Math.round(Math.max(10, Math.min(100, appState.sim.waterQuality - appState.sim.pollutionPressure + salinityDrift + qualityDelta * 0.65)));
+      const nextEconomy = Math.round(Math.max(15, Math.min(100, appState.sim.economyScore + economyDelta + (aquiferHealth < 35 ? -10 : 3))));
+      const wellbeing = Math.round(aquiferHealth * 0.4 + nextQuality * 0.35 + nextEconomy * 0.25);
+      const stagePct = Number(((effectiveExtraction / Math.max(1, effectiveRecharge)) * 100).toFixed(1));
+      const cgwbCategory = stagePct > 100 ? 'Over-Exploited' : stagePct > 90 ? 'Critical' : stagePct > 70 ? 'Semi-Critical' : 'Safe';
+      const sustainabilityScore = Math.round(aquiferHealth * 0.35 + nextQuality * 0.25 + wellbeing * 0.2 + Math.max(0, 100 - Math.max(0, stagePct - 60)) * 0.2);
+
+      appState.sim = {
+        ...appState.sim,
+        seasonNumber: appState.sim.seasonNumber + 1,
+        weather: weather.name,
+        effectiveRecharge: Number(effectiveRecharge.toFixed(1)),
+        effectiveExtraction: Number(effectiveExtraction.toFixed(1)),
+        netBalance: Number(netBalance.toFixed(1)),
+        waterTableDepthM: nextDepth,
+        aquiferHealth,
+        waterQuality: nextQuality,
+        economyScore: nextEconomy,
+        extractionStagePct: stagePct,
+        cgwbCategory,
+        sustainabilityScore,
+        budget: Math.max(0, appState.sim.budget - totalCost) + 140
+      };
+
+      appState.history.push({
+        season: `S${appState.sim.seasonNumber}`,
+        recharge: appState.sim.effectiveRecharge,
+        extraction: appState.sim.effectiveExtraction,
+        depth: appState.sim.waterTableDepthM
+      });
+      if (appState.history.length > 8) appState.history.shift();
+
+      const passed =
+        nextDepth <= ch.target.maxDepthM &&
+        nextQuality >= ch.target.minQuality &&
+        sustainabilityScore >= ch.target.minSustainability;
+
+      appState.attemptLog.unshift({
+        chapter: `Ch.${ch.num}: ${ch.title}`,
+        season: appState.sim.seasonNumber,
+        depth: nextDepth,
+        quality: nextQuality,
+        score: sustainabilityScore,
+        passed
+      });
+
+      if (passed) {
+        playTone(587, 0.12);
+        setTimeout(() => playTone(880, 0.22), 120);
+        if (!appState.clearedChapters.has(ch.id)) {
+          appState.clearedChapters.add(ch.id);
+          appState.xp += 225;
+          appState.badges.add('FIRST_DROP');
+          if (stagePct <= 70) appState.badges.add('AQUIFER_STEWARD');
+          if (nextQuality >= 82) appState.badges.add('PLUME_HUNTER');
+          showToast(`Chapter ${ch.num} Mastered! +225 XP earned.`, 'teal');
+        } else {
+          showToast(`Season ${appState.sim.seasonNumber} Sustainable (${sustainabilityScore}/100)!`, 'teal');
+        }
+      } else {
+        playTone(440, 0.14);
+        appState.xp += 25;
+        showToast(`Season ${appState.sim.seasonNumber} simulated. Depth: ${nextDepth}m | Score: ${sustainabilityScore}/100`, 'amber');
+      }
+
+      renderAllGameUI();
+      updateTimelapse();
+      updateHydroChart();
+      renderDashboards();
+    }
+
+    // =========================================================================
+    // 3. UI RENDERING
+    // =========================================================================
+    function renderAllGameUI() {
+      const ch = CHAPTERS[appState.activeChapterIdx];
+      const s = appState.sim;
+
+      // Chapter buttons
+      const chList = document.getElementById('chapter-list');
+      chList.innerHTML = CHAPTERS.map((c, i) => {
+        const active = i === appState.activeChapterIdx;
+        const cleared = appState.clearedChapters.has(c.id);
+        return `<button data-ch="${i}" class="ch-btn text-left p-2.5 rounded-xl border transition ${
+          active ? 'bg-sky-500/25 border-teal-400 text-white' : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-sky-500/40'
+        }">
+          <div class="flex items-center justify-between text-[10px] font-bold ${active ? 'text-teal-300' : 'text-slate-400'}">
+            <span>CH.${c.num}</span>
+            <span>${cleared ? '✓ Cleared' : c.soilType.split('_')[0]}</span>
+          </div>
+          <div class="text-xs font-bold truncate mt-0.5">${c.title}</div>
+        </button>`;
+      }).join('');
+      chList.querySelectorAll('.ch-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          playTone(520, 0.08);
+          loadChapter(Number(btn.dataset.ch));
+        });
+      });
+
+      document.getElementById('chapter-title').textContent = `Ch.${ch.num}: ${ch.title}`;
+      document.getElementById('chapter-subtitle').textContent = ch.region;
+      document.getElementById('chapter-objective').textContent = ch.objective;
+      document.getElementById('season-pill').textContent = `Season ${s.seasonNumber}`;
+      document.getElementById('budget-pill').textContent = `Budget: ${s.budget} Cr`;
+      document.getElementById('canvas-depth').textContent = `${s.waterTableDepthM} m`;
+      document.getElementById('badge-cgwb').textContent = `CGWB: ${s.cgwbCategory}`;
+      document.getElementById('badge-weather').textContent = `Weather: ${s.weather}`;
+
+      document.getElementById('kpi-health').textContent = `${s.aquiferHealth}%`;
+      document.getElementById('kpi-depth-target').textContent = `Target: ≤ ${ch.target.maxDepthM}m`;
+      document.getElementById('kpi-quality').textContent = `${s.waterQuality}/100`;
+      document.getElementById('kpi-quality-target').textContent = `Target: ≥ ${ch.target.minQuality}`;
+      document.getElementById('kpi-stage').textContent = `${s.extractionStagePct}%`;
+      document.getElementById('kpi-score').textContent = `${s.sustainabilityScore}/100`;
+      document.getElementById('kpi-score-target').textContent = `Target: ≥ ${ch.target.minSustainability}`;
+
+      const statusEl = document.getElementById('mission-status-badge');
+      const cleared = appState.clearedChapters.has(ch.id);
+      statusEl.textContent = cleared ? 'Mastered' : 'In Progress';
+      statusEl.className = cleared
+        ? 'text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300'
+        : 'text-[11px] font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-200';
+
+      document.getElementById('hdr-xp').textContent = appState.xp;
+      document.getElementById('hdr-rank').textContent = getRank(appState.xp);
+
+      // Interventions list
+      const intBox = document.getElementById('intervention-list');
+      let costSum = 0;
+      intBox.innerHTML = INTERVENTIONS.map((item) => {
+        const checked = appState.selectedInterventions.has(item.id);
+        if (checked) costSum += item.cost;
+        return `<button data-int="${item.id}" class="int-btn w-full text-left p-2.5 rounded-xl border transition ${
+          checked ? 'bg-teal-500/20 border-teal-400 text-white' : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-600'
+        }">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold">${checked ? '✓ ' : ''}${item.name}</span>
+            <span class="text-[11px] font-bold text-amber-300 shrink-0">${item.cost} Cr</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">${item.desc}</p>
+        </button>`;
+      }).join('');
+      document.getElementById('selected-cost').textContent = `Cost: ${costSum} Cr`;
+
+      intBox.querySelectorAll('.int-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.int;
+          if (appState.selectedInterventions.has(id)) {
+            appState.selectedInterventions.delete(id);
+            playTone(360, 0.06);
+          } else {
+            appState.selectedInterventions.add(id);
+            playTone(620, 0.08);
+          }
+          renderAllGameUI();
+        });
+      });
+    }
+
+    function updateTimelapse() {
+      const s = appState.sim;
+      const horizons = [1, 5, 10, 20];
+      const grid = document.getElementById('timelapse-grid');
+      grid.innerHTML = horizons.map((yr) => {
+        const depth = Number(Math.max(2.5, Math.min(55, s.waterTableDepthM - s.netBalance * 0.12 * yr)).toFixed(1));
+        const health = Math.round(Math.max(0, Math.min(100, 100 - ((depth - 2.5) / 52.5) * 100)));
+        const color = health >= 70 ? 'text-emerald-300 border-emerald-500/30' : health >= 45 ? 'text-amber-300 border-amber-500/30' : 'text-rose-300 border-rose-500/30';
+        const label = health >= 75 ? 'Thriving' : health >= 45 ? 'Stressed' : 'Day Zero Risk';
+        return `<div class="bg-slate-900/80 p-2.5 rounded-xl border ${color}">
+          <div class="text-[10px] text-slate-400">+${yr} Yr (${2026 + yr})</div>
+          <div class="text-sm font-extrabold">${depth}m bgl</div>
+          <div class="text-[10px] font-semibold">${label} (${health}%)</div>
+        </div>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 4. 60FPS SPLIT-LAYER SURFACE <-> SUBSURFACE X-RAY CANVAS ENGINE
+    // =========================================================================
+    const canvas = document.getElementById('watershed-canvas');
+    const ctx = canvas.getContext('2d');
+    let raindrops = [];
+    let percDrops = [];
+    let animTick = 0;
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = Math.max(320, Math.floor(rect.width));
+      canvas.height = Math.max(240, Math.floor(rect.height));
+      raindrops = Array.from({ length: 48 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * (canvas.height * 0.45),
+        speed: 2.5 + Math.random() * 2.5
+      }));
+      percDrops = Array.from({ length: 24 }, () => ({
+        x: 40 + Math.random() * (canvas.width - 80),
+        y: canvas.height * 0.45 + Math.random() * (canvas.height * 0.4),
+        speed: 0.7 + Math.random() * 0.9
+      }));
+    }
+
+    function drawWatershedFrame() {
+      animTick += 0.03;
+      const w = canvas.width;
+      const h = canvas.height;
+      const s = appState.sim;
+      if (!s) return;
+
+      const surfaceY = Math.round(h * (0.58 - (appState.xrayPct / 100) * 0.24));
+
+      // Sky gradient
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, surfaceY);
+      skyGrad.addColorStop(0, '#0c2d48');
+      skyGrad.addColorStop(1, '#1e5273');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, surfaceY);
+
+      // Animated clouds
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
+      for (let i = 0; i < 3; i++) {
+        const cx = ((i * 260 + animTick * 18) % (w + 140)) - 70;
+        ctx.beginPath();
+        ctx.arc(cx, 32 + i * 8, 22, 0, Math.PI * 2);
+        ctx.arc(cx + 22, 28 + i * 8, 26, 0, Math.PI * 2);
+        ctx.arc(cx + 46, 33 + i * 8, 20, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Raindrops
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+      ctx.lineWidth = 1.4;
+      for (const r of raindrops) {
+        r.y += r.speed;
+        r.x -= 0.4;
+        if (r.y > surfaceY) { r.y = 18; r.x = Math.random() * w; }
+        ctx.beginPath();
+        ctx.moveTo(r.x, r.y);
+        ctx.lineTo(r.x - 2, r.y + 8);
+        ctx.stroke();
+      }
+
+      // Surface structures (Buildings, Farm, RWH Tanks, Check Dam)
+      // Town building + RWH Tank
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(w * 0.1, surfaceY - 42, 54, 42);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(w * 0.1 + 8, surfaceY - 34, 12, 12);
+      ctx.fillRect(w * 0.1 + 32, surfaceY - 34, 12, 12);
+      if (appState.selectedInterventions.has('rwh_rooftop')) {
+        ctx.fillStyle = '#2dd4bf';
+        ctx.fillRect(w * 0.1 + 58, surfaceY - 22, 16, 22);
+        ctx.fillStyle = '#99f6e4';
+        ctx.fillRect(w * 0.1 - 2, surfaceY - 45, 58, 4);
+      }
+
+      // Farm & Drip Irrigation
+      ctx.fillStyle = appState.selectedInterventions.has('drip_irrigation') ? '#10b981' : '#84cc16';
+      ctx.fillRect(w * 0.34, surfaceY - 8, w * 0.24, 8);
+      for (let f = 0; f < 5; f++) {
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.arc(w * 0.36 + f * (w * 0.048), surfaceY - 14, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Industrial / Coastal feature on right
+      if (s.coastalRisk) {
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(w * 0.78, surfaceY - 10, w * 0.22, 12);
+      } else {
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(w * 0.74, surfaceY - 36, 48, 36);
+        ctx.fillRect(w * 0.78, surfaceY - 54, 12, 18);
+      }
+
+      // Underground Geological Layers
+      const subH = h - surfaceY;
+      ctx.fillStyle = s.soilType === 'urban_concrete' ? '#475569' : '#3f6212';
+      ctx.fillRect(0, surfaceY, w, 8); // Topsoil / concrete crust
+
+      ctx.fillStyle = '#5c4033';
+      ctx.fillRect(0, surfaceY + 8, w, subH * 0.32); // Unsaturated zone
+
+      ctx.fillStyle = '#3b2f2f';
+      ctx.fillRect(0, surfaceY + 8 + subH * 0.32, w, subH * 0.48); // Aquifer matrix
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, h - subH * 0.18, w, subH * 0.18); // Impermeable clay bedrock
+
+      // Water Table Curve with Borewell Cone of Depression
+      const depthNorm = Math.max(0.12, Math.min(0.84, (s.waterTableDepthM - 3) / 45));
+      const wtBaseY = surfaceY + 14 + depthNorm * (subH * 0.72);
+      const wellX = w * 0.52;
+      const coneDepth = Math.min(34, Math.max(4, (s.effectiveExtraction - 20) * 0.65));
+
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      ctx.lineTo(0, wtBaseY);
+      for (let x = 0; x <= w; x += 10) {
+        const dist = Math.abs(x - wellX);
+        const cone = coneDepth * Math.exp(-(dist * dist) / 2800);
+        const wave = Math.sin(x * 0.03 + animTick * 2) * 2;
+        ctx.lineTo(x, Math.min(h - 14, wtBaseY + cone + wave));
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+
+      const aqGrad = ctx.createLinearGradient(0, wtBaseY, 0, h);
+      aqGrad.addColorStop(0, 'rgba(56, 189, 248, 0.78)');
+      aqGrad.addColorStop(1, 'rgba(13, 148, 136, 0.92)');
+      ctx.fillStyle = aqGrad;
+      ctx.fill();
+
+      // Borewell pipe
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(wellX, surfaceY - 12);
+      ctx.lineTo(wellX, Math.min(h - 20, wtBaseY + coneDepth + 14));
+      ctx.stroke();
+
+      // Percolation particles moving down into aquifer
+      const percCount = appState.selectedInterventions.size > 0 ? 22 : 8;
+      ctx.fillStyle = 'rgba(94, 234, 212, 0.85)';
+      for (let i = 0; i < percCount; i++) {
+        const p = percDrops[i];
+        p.y += p.speed;
+        if (p.y > wtBaseY) p.y = surfaceY + 10;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Contamination Plume (if quality < 75 and not coastal)
+      if (!s.coastalRisk && s.waterQuality < 75) {
+        const severity = (75 - s.waterQuality) / 60;
+        const plumeGrad = ctx.createRadialGradient(w * 0.77, wtBaseY + 10, 4, w * 0.75, wtBaseY + 14, 30 + severity * 55);
+        plumeGrad.addColorStop(0, 'rgba(244, 63, 94, 0.72)');
+        plumeGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+        ctx.fillStyle = plumeGrad;
+        ctx.beginPath();
+        ctx.arc(w * 0.76, wtBaseY + 12, 30 + severity * 55, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Saltwater Intrusion Wedge (Coastal Chapter)
+      if (s.coastalRisk) {
+        const wedgeReach = Math.max(50, (s.waterTableDepthM - 10) * 9);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.42)';
+        ctx.beginPath();
+        ctx.moveTo(w, h);
+        ctx.lineTo(w - wedgeReach, h);
+        ctx.lineTo(w, wtBaseY - 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Subtle layer labels when X-Ray > 30%
+      if (appState.xrayPct >= 30) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.75)';
+        ctx.font = '600 10px Inter, sans-serif';
+        ctx.fillText('UNSATURATED SOIL ZONE', 10, surfaceY + 22);
+        ctx.fillText('SATURATED AQUIFER (WATER TABLE)', 10, Math.min(h - 24, wtBaseY + 16));
+        ctx.fillText('IMPERMEABLE CLAY BEDROCK', 10, h - 6);
+      }
+
+      requestAnimationFrame(drawWatershedFrame);
+    }
+
+    // =========================================================================
+    // 5. CHART.JS HYDROGRAPH
+    // =========================================================================
+    let hydroChart = null;
+    function updateHydroChart() {
+      const ctxChart = document.getElementById('hydro-chart');
+      const labels = appState.history.map((h) => h.season);
+      const rechargeData = appState.history.map((h) => h.recharge);
+      const extractionData = appState.history.map((h) => h.extraction);
+
+      if (hydroChart) hydroChart.destroy();
+      hydroChart = new Chart(ctxChart, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Recharge', data: rechargeData, backgroundColor: 'rgba(45, 212, 191, 0.75)', borderRadius: 4 },
+            { label: 'Extraction', data: extractionData, backgroundColor: 'rgba(251, 191, 36, 0.75)', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.12)' } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. HYDRO-LAB SIMULATORS
+    // =========================================================================
+    function updateRwhLab() {
+      const rain = Number(document.getElementById('rwh-rain').value);
+      const area = Number(document.getElementById('rwh-area').value);
+      const coeff = Number(document.getElementById('rwh-surface').value);
+      const net = Math.round(rain * area * coeff * 0.9);
+      const tank = Math.max(1000, Math.ceil((net * 0.25) / 500) * 500);
+      const days = Math.round(net / 540);
+
+      document.getElementById('rwh-rain-val').textContent = `${rain} mm`;
+      document.getElementById('rwh-area-val').textContent = `${area} m²`;
+      document.getElementById('rwh-net').textContent = `${net.toLocaleString()} L/yr`;
+      document.getElementById('rwh-tank').textContent = `${tank.toLocaleString()} L`;
+      document.getElementById('rwh-days').textContent = `${days} days`;
+    }
+
+    function initSoilLab() {
+      const box = document.getElementById('soil-lab-buttons');
+      const keys = Object.keys(SOIL_PROFILES);
+      box.innerHTML = keys.map((k, idx) => `<button data-soil="${k}" class="soil-btn p-2 rounded-lg text-xs font-semibold border transition ${
+        idx === 0 ? 'bg-sky-500/25 border-teal-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'
+      }">${SOIL_PROFILES[k].name.split(' ')[0]}</button>`).join('');
+
+      function selectSoil(k) {
+        const s = SOIL_PROFILES[k];
+        const infil = Math.round(s.permeability * 100);
+        const runoff = 100 - infil;
+        document.getElementById('soil-active-name').textContent = s.name;
+        document.getElementById('soil-perc-pct').textContent = `${infil}% Infiltration`;
+        document.getElementById('soil-bar-infil').style.width = `${infil}%`;
+        document.getElementById('soil-bar-runoff').style.width = `${runoff}%`;
+        document.getElementById('soil-infil-mm').textContent = `${infil} mm`;
+        document.getElementById('soil-runoff-mm').textContent = `${runoff} mm`;
+        document.getElementById('soil-desc').textContent = s.desc;
+      }
+
+      box.querySelectorAll('.soil-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          box.querySelectorAll('.soil-btn').forEach((x) => x.className = 'soil-btn p-2 rounded-lg text-xs font-semibold border transition bg-slate-900 border-slate-700 text-slate-300');
+          b.className = 'soil-btn p-2 rounded-lg text-xs font-semibold border transition bg-sky-500/25 border-teal-400 text-white';
+          selectSoil(b.dataset.soil);
+        });
+      });
+      selectSoil(keys[0]);
+    }
+
+    const WQ_SAMPLES = {
+      clean: { title: 'Village Well A (Protected Watershed)', pH: '7.3', tds: '310 mg/L', nitrate: '12 mg/L', salinity: 'Low', verdict: 'Healthy educational profile. Suitable for sustainable community water supply with routine monitoring.', color: 'text-emerald-300' },
+      industrial: { title: 'Industrial Zone B (Unlined Drain)', pH: '5.6', tds: '1,480 mg/L', nitrate: '68 mg/L', salinity: 'Moderate', verdict: 'Elevated TDS and nitrates indicate chemical leachate. Require ZLD treatment before any artificial recharge.', color: 'text-rose-300' },
+      coastal: { title: 'Coastal Borewell C (Over-Pumped)', pH: '7.9', tds: '2,350 mg/L', nitrate: '22 mg/L', salinity: 'High (Brackish)', verdict: 'High dissolved solids and salinity signal saltwater intrusion. Reduce pumping and add freshwater injection barriers.', color: 'text-amber-300' }
+    };
+
+    function renderWaterSample(key) {
+      const s = WQ_SAMPLES[key];
+      document.getElementById('wq-results').innerHTML = `
+        <div class="font-bold text-white">${s.title}</div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <div>pH: <strong class="text-sky-300">${s.pH}</strong></div>
+          <div>TDS: <strong class="text-sky-300">${s.tds}</strong></div>
+          <div>Nitrate: <strong class="text-sky-300">${s.nitrate}</strong></div>
+          <div>Salinity: <strong class="text-sky-300">${s.salinity}</strong></div>
+        </div>
+        <p class="pt-2 border-t border-slate-800 ${s.color} leading-relaxed">${s.verdict}</p>
+      `;
+    }
+
+    // =========================================================================
+    // 7. DR. JAL RAG SOCRATIC MENTOR
+    // =========================================================================
+    function ragSearch(query) {
+      const tokens = query.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
+      const qVec = {};
+      tokens.forEach((t) => qVec[t] = (qVec[t] || 0) + 1);
+
+      const scored = RAG_CHUNKS.map((c) => {
+        const docTokens = `${c.title} ${c.tags.join(' ')} ${c.content}`.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
+        const dVec = {};
+        docTokens.forEach((t) => dVec[t] = (dVec[t] || 0) + 1);
+        let dot = 0, nA = 0, nB = 0;
+        new Set([...Object.keys(qVec), ...Object.keys(dVec)]).forEach((k) => {
+          const a = qVec[k] || 0, b = dVec[k] || 0;
+          dot += a * b; nA += a * a; nB += b * b;
+        });
+        const score = nA && nB ? dot / (Math.sqrt(nA) * Math.sqrt(nB)) : 0;
+        return { ...c, score: Number(score.toFixed(2)) };
+      });
+      scored.sort((a, b) => b.score - a.score);
+      return scored[0];
+    }
+
+    function appendMentorMsg(role, text, citation = null) {
+      const box = document.getElementById('mentor-messages');
+      const div = document.createElement('div');
+      div.className = role === 'user'
+        ? 'ml-auto max-w-[85%] bg-sky-600/30 border border-sky-400/30 rounded-2xl px-4 py-2.5 text-white'
+        : 'mr-auto max-w-[90%] bg-slate-900/90 border border-teal-500/25 rounded-2xl px-4 py-3 text-slate-200';
+      div.innerHTML = `<div class="text-[10px] font-bold uppercase mb-1 ${role === 'user' ? 'text-sky-300' : 'text-teal-300'}">${role === 'user' ? 'You' : 'Dr. Jal (RAG Mentor)'}</div>
+        <div class="leading-relaxed">${text}</div>
+        ${citation ? `<div class="mt-2 pt-1.5 border-t border-slate-800 text-[11px] text-sky-300">Source: ${citation.title} (${citation.source})</div>` : ''}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function handleMentorQuestion(q) {
+      if (!q.trim()) return;
+      appendMentorMsg('user', q);
+      const top = ragSearch(q);
+      const s = appState.sim;
+      const contextHint = `In your active basin (${s.region}), the water table is at ${s.waterTableDepthM}m and extraction stage is ${s.extractionStagePct}%.`;
+      const reply = `${top.content} ${contextHint} Looking at your Subsurface X-Ray, which single intervention would improve that balance next season?`;
+      setTimeout(() => {
+        playTone(540, 0.08);
+        appendMentorMsg('assistant', reply, top);
+      }, 220);
+    }
+
+    // =========================================================================
+    // 8. DASHBOARDS, SVG CERTIFICATE & CSV EXPORT
+    // =========================================================================
+    function buildCertificateSvg(name, score) {
+      const safe = (name || 'Groundwater Guardian').replace(/[<>&"']/g, '');
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" class="w-full h-auto block">
+        <defs><linearGradient id="cbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#042f2e"/><stop offset="100%" stop-color="#0c4a6e"/></linearGradient></defs>
+        <rect width="800" height="420" rx="16" fill="url(#cbg)"/>
+        <rect x="18" y="18" width="764" height="384" rx="12" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="400" y="78" text-anchor="middle" fill="#5eead4" font-family="Inter, sans-serif" font-size="15" font-weight="700" letter-spacing="3">AQUAQUEST: GUARDIANS OF THE HIDDEN AQUIFER</text>
+        <text x="400" y="135" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="30" font-weight="800">Certificate of Groundwater Stewardship</text>
+        <text x="400" y="192" text-anchor="middle" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="16">Awarded to</text>
+        <text x="400" y="248" text-anchor="middle" fill="#38bdf8" font-family="Inter, sans-serif" font-size="38" font-weight="800">${safe}</text>
+        <text x="400" y="305" text-anchor="middle" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="17">Rank: ${getRank(appState.xp)} • Sustainability Score: ${score}/100 • Chapters Cleared: ${appState.clearedChapters.size}/6</text>
+        <text x="400" y="365" text-anchor="middle" fill="#94a3b8" font-family="Inter, sans-serif" font-size="12">Educational Game for Groundwater Conservation • INT222 Platform</text>
+      </svg>`;
+    }
+
+    function renderDashboards() {
+      document.getElementById('dash-rank').textContent = getRank(appState.xp);
+      document.getElementById('dash-cleared').textContent = `${appState.clearedChapters.size} / 6`;
+
+      const badgeBox = document.getElementById('badge-grid');
+      badgeBox.innerHTML = [...appState.badges].map((b) => `<span class="px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-200 border border-teal-400/35 text-[11px] font-bold">${b.replace(/_/g, ' ')}</span>`).join('');
+
+      document.getElementById('pledge-list').innerHTML = appState.pledges
+        .map((p) => `<li class="bg-slate-900/70 px-3 py-1.5 rounded-lg border border-slate-800">✓ ${p}</li>`)
+        .join('');
+
+      const certName = document.getElementById('cert-name').value;
+      document.getElementById('cert-preview').innerHTML = buildCertificateSvg(certName, appState.sim?.sustainabilityScore || 75);
+
+      const logEl = document.getElementById('teacher-attempt-log');
+      if (!appState.attemptLog.length) {
+        logEl.innerHTML = '<div class="text-slate-400 p-3 bg-slate-900/60 rounded-xl">Simulate a season in the Watershed Game to populate live student telemetry here.</div>';
+      } else {
+        logEl.innerHTML = appState.attemptLog.map((a) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div><strong class="text-white">${a.chapter}</strong> <span class="text-slate-400">(S${a.season})</span></div>
+            <div class="${a.passed ? 'text-emerald-300' : 'text-amber-300'} font-bold">${a.depth}m • Score ${a.score}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // =========================================================================
+    // 9. NAVIGATION & EVENT WIRING
+    // =========================================================================
+    function switchView(viewId) {
+      ['play', 'lab', 'mentor', 'dash', 'india'].forEach((v) => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewId);
+        const btn = document.getElementById(`nav-${v}`);
+        if (v === viewId) {
+          btn.className = 'nav-btn tab-active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition';
+        } else {
+          btn.className = 'nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/80 transition';
+        }
+      });
+      if (viewId === 'play') resizeCanvas();
+      if (viewId === 'dash') renderDashboards();
+    }
+
+    window.onload = () => {
+      // Nav wiring
+      ['play', 'lab', 'mentor', 'dash', 'india'].forEach((v) => {
+        document.getElementById(`nav-${v}`).addEventListener('click', () => {
+          playTone(480, 0.06);
+          switchView(v);
+        });
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', (e) => {
+        soundEnabled = !soundEnabled;
+        e.target.textContent = `Sound: ${soundEnabled ? 'ON' : 'OFF'}`;
+      });
+
+      document.getElementById('xray-slider').addEventListener('input', (e) => {
+        appState.xrayPct = Number(e.target.value);
+      });
+
+      document.getElementById('btn-simulate').addEventListener('click', runSimulationSeason);
+      document.getElementById('btn-reset-chapter').addEventListener('click', () => {
+        loadChapter(appState.activeChapterIdx);
+        showToast('Chapter reset to baseline conditions.', 'teal');
+      });
+      document.getElementById('btn-timelapse').addEventListener('click', () => {
+        playTone(660, 0.1);
+        updateTimelapse();
+        showToast('2050 Generational Lens updated for current trajectory.', 'teal');
+      });
+
+      // Hydro-Lab listeners
+      ['rwh-rain', 'rwh-area', 'rwh-surface'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', updateRwhLab);
+      });
+      updateRwhLab();
+      initSoilLab();
+
+      document.querySelectorAll('.sample-btn').forEach((btn) => {
+        btn.addEventListener('click', () => renderWaterSample(btn.dataset.sample));
+      });
+      renderWaterSample('clean');
+
+      // RAG Mentor
+      document.getElementById('rag-cards').innerHTML = RAG_CHUNKS.map((c) => `
+        <div class="bg-slate-900/75 p-3 rounded-xl border border-slate-800">
+          <div class="text-xs font-bold text-teal-300">${c.title}</div>
+          <div class="text-[10px] text-slate-400 mb-1">${c.source}</div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">${c.content}</p>
+        </div>
+      `).join('');
+
+      appendMentorMsg('assistant', 'Welcome, Guardian! I am Dr. Jal. Ask me any question about groundwater recharge, cones of depression, saltwater intrusion, or India\'s 2025 CGWB statistics.');
+
+      document.getElementById('mentor-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('mentor-input');
+        handleMentorQuestion(inp.value);
+        inp.value = '';
+      });
+      document.querySelectorAll('.mentor-chip').forEach((chip) => {
+        chip.addEventListener('click', () => handleMentorQuestion(chip.textContent));
+      });
+
+      // Dashboards Role Toggle
+      document.getElementById('role-student').addEventListener('click', () => {
+        document.getElementById('panel-student').classList.remove('hidden');
+        document.getElementById('panel-teacher').classList.add('hidden');
+        document.getElementById('role-student').className = 'role-btn tab-active px-3 py-1.5 rounded-lg text-xs font-semibold';
+        document.getElementById('role-teacher').className = 'role-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300';
+      });
+      document.getElementById('role-teacher').addEventListener('click', () => {
+        document.getElementById('panel-teacher').classList.remove('hidden');
+        document.getElementById('panel-student').classList.add('hidden');
+        document.getElementById('role-teacher').className = 'role-btn tab-active px-3 py-1.5 rounded-lg text-xs font-semibold';
+        document.getElementById('role-student').className = 'role-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300';
+      });
+
+      // Pledge form
+      document.getElementById('pledge-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('pledge-input');
+        if (!inp.value.trim()) return;
+        appState.pledges.unshift(inp.value.trim());
+        appState.xp += 30;
+        appState.badges.add('REAL_WORLD_GUARDIAN');
+        inp.value = '';
+        renderDashboards();
+        renderAllGameUI();
+        showToast('Real-world conservation pledge logged (+30 XP)!', 'teal');
+      });
+
+      // Certificate live update & download
+      document.getElementById('cert-name').addEventListener('input', renderDashboards);
+      document.getElementById('btn-download-cert').addEventListener('click', () => {
+        const svg = buildCertificateSvg(document.getElementById('cert-name').value, appState.sim?.sustainabilityScore || 75);
+        const blob = new Blob([svg], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'aquaquest-stewardship-certificate.svg';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('SVG Stewardship Certificate downloaded!', 'teal');
+      });
+
+      // Teacher Climate Shock injector
+      document.querySelectorAll('.shock-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.getElementById('weather-select').value = btn.dataset.shock;
+          playTone(300, 0.16, 'triangle');
+          showToast(`Climate Director injected: ${WEATHERS[btn.dataset.shock].name}`, 'amber');
+          switchView('play');
+        });
+      });
+
+      // Teacher CSV export
+      document.getElementById('btn-export-csv').addEventListener('click', () => {
+        const rows = ['Chapter,Season,WaterTableDepthM,WaterQuality,SustainabilityScore,Passed'];
+        appState.attemptLog.forEach((a) => rows.push(`"${a.chapter}",${a.season},${a.depth},${a.quality},${a.score},${a.passed}`));
+        const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'aquaquest-classroom-analytics.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Classroom analytics CSV exported!', 'teal');
+      });
+
+      // Syllabus grid
+      document.getElementById('syllabus-grid').innerHTML = SYLLABUS_UNITS.map((u) => `
+        <div class="bg-slate-900/75 p-3.5 rounded-xl border border-slate-800">
+          <div class="text-[11px] font-bold text-teal-300">${u.unit}</div>
+          <div class="text-sm font-bold text-white mt-0.5">${u.title}</div>
+          <p class="text-slate-400 mt-1 leading-relaxed">${u.items}</p>
+        </div>
+      `).join('');
+
+      loadChapter(0);
+      renderDashboards();
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+      requestAnimationFrame(drawWatershedFrame);
+    };
+  </script>
+</body>
+</html>

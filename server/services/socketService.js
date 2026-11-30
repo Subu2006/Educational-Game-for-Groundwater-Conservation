@@ -1,91 +1,165 @@
 // server/services/socketService.js
-// Unit III: Real-Time Communication via Socket.IO for Live Classroom Challenges & Leaderboards
+// Unit III: Authoritative Real-Time Shared Basin Multiplayer & Classroom Challenges via Socket.IO
+const { SimulationEngine } = require('./simulationEngine');
 
-const activeRooms = new Map(); // roomCode -> { teacherId, students: Map(socketId -> { username, score, waterTable }), crisis: null }
+const activeRooms = new Map();
+
+function createDefaultRoom(code, teacherSocketId = null) {
+  return {
+    roomCode: code,
+    teacherSocketId,
+    students: new Map(),
+    roundNumber: 1,
+    paused: false,
+    communityWaterTable: 22.0,
+    communityTds: 480,
+    communitySoe: 92.0,
+    currentCrisis: null,
+    roundActions: new Map() // socketId -> decision
+  };
+}
 
 function initializeSocketIO(io) {
   io.on('connection', (socket) => {
     console.log(`[Socket.IO] Client connected: ${socket.id}`);
 
-    // 1. Join Classroom Room
-    socket.on('join_room', ({ roomCode, username, role, userId }) => {
+    // 1. Join Classroom / Shared Basin Room
+    socket.on('join_room', ({ roomCode, username, role, userId, stakeholderRole = 'HYDROLOGIST' }) => {
       const code = (roomCode || '').toUpperCase().trim();
+      if (!code) return;
+
       socket.join(code);
-      socket.data = { roomCode: code, username, role, userId };
+      socket.data = { roomCode: code, username, role, userId, stakeholderRole };
 
       if (!activeRooms.has(code)) {
-        activeRooms.set(code, {
-          roomCode: code,
-          teacherSocketId: role === 'TEACHER' ? socket.id : null,
-          students: new Map(),
-          communityWaterTable: 22.0,
-          currentCrisis: null
-        });
+        activeRooms.set(code, createDefaultRoom(code, role === 'TEACHER' || role === 'ADMIN' ? socket.id : null));
       }
 
       const room = activeRooms.get(code);
-      if (role === 'STUDENT') {
+      if (role === 'TEACHER' || role === 'ADMIN') {
+        room.teacherSocketId = socket.id;
+      } else {
         room.students.set(socket.id, {
           userId,
           username,
+          stakeholderRole,
           sustainabilityScore: 70,
-          waterTable: 22.0,
-          stageOfExtraction: 85.0
+          waterTable: room.communityWaterTable,
+          stageOfExtraction: room.communitySoe,
+          lastAction: null
         });
-      } else if (role === 'TEACHER') {
-        room.teacherSocketId = socket.id;
       }
 
-      // Broadcast updated roster to the room
       const studentList = Array.from(room.students.values());
       io.to(code).emit('room_roster_update', {
         roomCode: code,
         participantCount: studentList.length,
         students: studentList,
+        roundNumber: room.roundNumber,
+        paused: room.paused,
         communityWaterTable: room.communityWaterTable,
+        communityTds: room.communityTds,
+        communitySoe: room.communitySoe,
         currentCrisis: room.currentCrisis
       });
-
-      console.log(`[Socket.IO] ${username} (${role}) joined classroom room ${code}`);
     });
 
-    // 2. Student Submits Turn Decision in Live Challenge
+    // 2. Shared Basin Authoritative Action Submission
+    socket.on('submit_shared_basin_action', ({ roomCode, action, stakeholderRole }) => {
+      const code = (roomCode || socket.data?.roomCode || '').toUpperCase();
+      const room = activeRooms.get(code);
+      if (!room || room.paused || !room.students.has(socket.id)) return;
+
+      const student = room.students.get(socket.id);
+      if (stakeholderRole) student.stakeholderRole = stakeholderRole;
+      student.lastAction = action;
+
+      room.roundActions.set(socket.id, {
+        socketId: socket.id,
+        userId: student.userId,
+        username: student.username,
+        stakeholderRole: student.stakeholderRole,
+        action
+      });
+
+      // Resolve authoritative round immediately if solo/active or when all connected students submitted
+      const outcome = SimulationEngine.executeSharedBasinRound(room, [room.roundActions.get(socket.id)]);
+      room.communityWaterTable = outcome.communityWaterTable;
+      room.communityTds = outcome.communityTds;
+      room.communitySoe = outcome.communitySoe;
+
+      const resItem = outcome.playerResults[0];
+      if (resItem) {
+        student.sustainabilityScore = Math.max(0, Math.min(100, student.sustainabilityScore + resItem.scoreChange));
+        student.waterTable = room.communityWaterTable;
+        student.stageOfExtraction = room.communitySoe;
+      }
+
+      const allStudents = Array.from(room.students.values());
+      const rankedLeaderboard = [...allStudents].sort((a, b) => b.sustainabilityScore - a.sustainabilityScore);
+
+      io.to(code).emit('live_leaderboard_update', {
+        roomCode: code,
+        roundNumber: room.roundNumber,
+        leaderboard: rankedLeaderboard,
+        communityWaterTable: room.communityWaterTable,
+        communityTds: room.communityTds,
+        communitySoe: room.communitySoe,
+        lastActionEvent: {
+          username: student.username,
+          stakeholderRole: student.stakeholderRole,
+          action,
+          netStorageMcm: outcome.netStorageMcm
+        }
+      });
+    });
+
+    // 3. Backward-compatible live turn handler (clamped server-side)
     socket.on('submit_live_turn', ({ roomCode, sustainabilityScore, waterTable, stageOfExtraction }) => {
       const code = (roomCode || socket.data?.roomCode || '').toUpperCase();
       const room = activeRooms.get(code);
+      if (!room || room.paused || !room.students.has(socket.id)) return;
 
-      if (room && room.students.has(socket.id)) {
-        const student = room.students.get(socket.id);
-        student.sustainabilityScore = sustainabilityScore;
-        student.waterTable = waterTable;
-        student.stageOfExtraction = stageOfExtraction;
+      const student = room.students.get(socket.id);
+      student.sustainabilityScore = Math.max(0, Math.min(100, Number(sustainabilityScore) || 70));
+      student.waterTable = Math.max(3, Math.min(48, Number(waterTable) || room.communityWaterTable));
+      student.stageOfExtraction = Math.max(30, Math.min(180, Number(stageOfExtraction) || room.communitySoe));
 
-        // Recalculate average community water table
-        const allStudents = Array.from(room.students.values());
-        const avgWaterTable = Number(
-          (allStudents.reduce((acc, s) => acc + s.waterTable, 0) / allStudents.length).toFixed(1)
-        );
-        room.communityWaterTable = avgWaterTable;
+      const allStudents = Array.from(room.students.values());
+      const avgWaterTable = Number(
+        (allStudents.reduce((acc, s) => acc + s.waterTable, 0) / Math.max(1, allStudents.length)).toFixed(1)
+      );
+      room.communityWaterTable = avgWaterTable;
 
-        // Sort for live leaderboard
-        const rankedLeaderboard = [...allStudents].sort(
-          (a, b) => b.sustainabilityScore - a.sustainabilityScore
-        );
+      const rankedLeaderboard = [...allStudents].sort((a, b) => b.sustainabilityScore - a.sustainabilityScore);
 
-        io.to(code).emit('live_leaderboard_update', {
-          roomCode: code,
-          leaderboard: rankedLeaderboard,
-          communityWaterTable: avgWaterTable
-        });
-      }
+      io.to(code).emit('live_leaderboard_update', {
+        roomCode: code,
+        roundNumber: room.roundNumber,
+        leaderboard: rankedLeaderboard,
+        communityWaterTable: avgWaterTable,
+        communityTds: room.communityTds,
+        communitySoe: room.communitySoe
+      });
     });
 
-    // 3. Teacher Triggers Classroom Crisis Event
+    // 4. Teacher Triggers Synchronized Climate Crisis Event
     socket.on('trigger_crisis_event', ({ roomCode, crisisType, description, timeLimitSeconds }) => {
       const code = (roomCode || socket.data?.roomCode || '').toUpperCase();
       const room = activeRooms.get(code);
 
-      if (room && socket.data?.role === 'TEACHER') {
+      if (room && (socket.data?.role === 'TEACHER' || socket.data?.role === 'ADMIN')) {
+        room.roundNumber += 1;
+        room.roundActions.clear();
+
+        if (crisisType === 'CHEMICAL_SPILL' || crisisType === 'INDUSTRIAL_SPILL') {
+          room.communityTds = Math.min(2500, Math.round((room.communityTds || 480) + 140));
+        } else if (crisisType === 'EL_NINO_DEFICIT' || crisisType === 'DROUGHT') {
+          room.communityWaterTable = Number(Math.min(46, (room.communityWaterTable || 22) + 1.2).toFixed(2));
+        } else if (crisisType === 'URBAN_CLOUDBURST') {
+          room.communityWaterTable = Number(Math.max(4, (room.communityWaterTable || 22) - 0.6).toFixed(2));
+        }
+
         room.currentCrisis = {
           crisisType,
           description,
@@ -95,43 +169,59 @@ function initializeSocketIO(io) {
 
         io.to(code).emit('crisis_event_broadcast', {
           roomCode: code,
-          crisis: room.currentCrisis
+          roundNumber: room.roundNumber,
+          crisis: room.currentCrisis,
+          communityWaterTable: room.communityWaterTable,
+          communityTds: room.communityTds
         });
-
-        console.log(`[Socket.IO] Teacher triggered crisis '${crisisType}' in room ${code}`);
       }
     });
 
-    // 4. Live Classroom Chat / Teacher Encouragement
+    // 5. Teacher Pause/Resume Simulation for Class Discussion
+    socket.on('toggle_room_pause', ({ roomCode, paused }) => {
+      const code = (roomCode || socket.data?.roomCode || '').toUpperCase();
+      const room = activeRooms.get(code);
+      if (room && (socket.data?.role === 'TEACHER' || socket.data?.role === 'ADMIN')) {
+        room.paused = Boolean(paused);
+        io.to(code).emit('room_pause_state', { roomCode: code, paused: room.paused });
+      }
+    });
+
+    // 6. Live Classroom Chat
     socket.on('send_classroom_message', ({ roomCode, message }) => {
       const code = (roomCode || socket.data?.roomCode || '').toUpperCase();
-      if (code && socket.data?.username) {
+      if (code && socket.data?.username && message) {
         io.to(code).emit('classroom_message_broadcast', {
           sender: socket.data.username,
           role: socket.data.role,
-          message,
+          stakeholderRole: socket.data.stakeholderRole,
+          message: String(message).slice(0, 500),
           timestamp: new Date()
         });
       }
     });
 
-    // 5. Disconnect Cleanup
+    // 7. Disconnect Cleanup
     socket.on('disconnect', () => {
       const code = socket.data?.roomCode;
       if (code && activeRooms.has(code)) {
         const room = activeRooms.get(code);
         room.students.delete(socket.id);
+        room.roundActions.delete(socket.id);
 
         const studentList = Array.from(room.students.values());
         io.to(code).emit('room_roster_update', {
           roomCode: code,
           participantCount: studentList.length,
           students: studentList,
+          roundNumber: room.roundNumber,
+          paused: room.paused,
           communityWaterTable: room.communityWaterTable,
+          communityTds: room.communityTds,
+          communitySoe: room.communitySoe,
           currentCrisis: room.currentCrisis
         });
       }
-      console.log(`[Socket.IO] Client disconnected: ${socket.id}`);
     });
   });
 }

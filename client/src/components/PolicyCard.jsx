@@ -129,3 +129,4 @@ export default function PolicyCard({ policy, isSelected, isAlreadyEnacted, onTog
     </div>
   );
 }
+

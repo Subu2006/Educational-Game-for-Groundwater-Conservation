@@ -1,11 +1,13 @@
 // client/src/pages/GameSimulator.jsx
-// Main Groundwater Conservation Simulation Game Screen
+// Main Groundwater Conservation Simulation Game Screen (Phaser 2.5D + Future Vision + Socratic Hints)
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import AquiferVisualizer from '../components/AquiferVisualizer';
+import { createGuestState, executeGuestTurn } from '../utils/localSimulation';
+import PhaserWatershedGame from '../components/PhaserWatershedGame';
+import FutureVisionModal from '../components/FutureVisionModal';
 import CGWBStatusBadge from '../components/CGWBStatusBadge';
 import PolicyCard from '../components/PolicyCard';
 import MetricCard from '../components/MetricCard';
@@ -15,84 +17,87 @@ import {
   RotateCcw,
   Download,
   AlertTriangle,
-  Award,
   Sparkles,
-  CheckCircle2,
-  HelpCircle,
   FileText,
-  DollarSign,
-  TrendingDown,
-  TrendingUp,
   Smile,
   Wheat,
-  Bot
+  Bot,
+  FastForward,
+  Lightbulb,
+  MessageCircle,
+  Trophy,
+  Volume2,
+  VolumeX,
+  Droplets,
+  Activity,
+  Printer
 } from 'lucide-react';
+import { playDropChime, playVictoryFanfare, playAlertTone } from '../utils/soundFx';
 
 export default function GameSimulator({ onOpenAuth }) {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated, refreshUser } = useAuth();
   const [searchParams] = useSearchParams();
   const scenarioParam = searchParams.get('scenario');
 
-  // Game & Policy States
   const [policies, setPolicies] = useState([]);
   const [gameState, setGameState] = useState(null);
   const [selectedPolicies, setSelectedPolicies] = useState([]);
-  const [activeTab, setActiveTab] = useState('ALL'); // 'ALL' | 'AGRICULTURE' | 'DOMESTIC' | 'INDUSTRIAL' | 'RECHARGE'
+  const [activeTab, setActiveTab] = useState('ALL');
+  const [selectedZone, setSelectedZone] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [turnExecuting, setTurnExecuting] = useState(false);
   const [error, setError] = useState('');
   const [turnNarrativeModal, setTurnNarrativeModal] = useState(null);
 
-  // Load available policies and initialize/resume session
+  // Socratic Hint state
+  const [hintLevel, setHintLevel] = useState(0);
+  const [hintData, setHintData] = useState(null);
+
+  // Future Vision Modal state
+  const [futureOpen, setFutureOpen] = useState(false);
+  const [futureLoading, setFutureLoading] = useState(false);
+  const [futureData, setFutureData] = useState(null);
+
+  // Easter egg & Sound FX state
+  const [toastMsg, setToastMsg] = useState('');
+  const [soundOn, setSoundOn] = useState(true);
+  const [replayMeta, setReplayMeta] = useState(null);
+
   useEffect(() => {
     async function initGame() {
       setLoading(true);
       setError('');
+      setHintLevel(0);
+      setHintData(null);
       try {
-        // 1. Fetch policy catalog
         const policiesRes = await api.get('/simulation/policies');
-        setPolicies(policiesRes.policies || []);
+        const loadedPolicies = policiesRes.policies || [];
+        setPolicies(loadedPolicies);
 
-        // 2. If authenticated, start a session on backend
         if (isAuthenticated) {
-          const sessionRes = await api.post('/simulation/start', {
-            mode: scenarioParam ? 'SCENARIO' : 'SANDBOX',
-            scenarioId: scenarioParam || null,
-            customParams: scenarioParam === 'sunderpur-village' ? { initialWaterTable: 28.5, initialBudget: 55000 } : {}
-          });
-          setGameState(sessionRes.state);
+          // Try resuming active session for this scenario (if not requesting ?fresh=1)
+          const activeRes = await api
+            .get(`/simulation/active${scenarioParam ? `?scenarioId=${encodeURIComponent(scenarioParam)}` : ''}`)
+            .catch(() => null);
+
+          if (activeRes?.state && !searchParams.get('fresh')) {
+            setGameState(activeRes.state);
+          } else {
+            const sessionRes = await api.post('/simulation/start', {
+              mode: scenarioParam ? 'SCENARIO' : 'SANDBOX',
+              scenarioId: scenarioParam || null
+            });
+            setGameState(sessionRes.state);
+          }
         } else {
-          // Local guest mode initial state
-          setGameState({
-            id: 'guest-session',
-            mode: scenarioParam ? 'SCENARIO' : 'SANDBOX',
-            scenarioId: scenarioParam || null,
-            turn: 1,
-            maxTurns: 12,
-            season: 'MONSOON',
-            seasonLabel: 'Monsoon Rains (High Infiltration)',
-            initialWaterTable: 22.0,
-            currentWaterTable: 22.0,
-            annualExtraction: 135.0,
-            annualRecharge: 140.0,
-            stageOfExtraction: 96.4,
-            waterQualityTds: 420.0,
-            citizenHappiness: 78.0,
-            foodSecurityIndex: 82.0,
-            budget: 60000.0,
-            sustainabilityScore: 70.0,
-            enactedPolicies: [],
-            extractionBreakdown: { agriculture: 97.2, domestic: 24.3, industrial: 13.5 },
-            rechargeBreakdown: { naturalInfiltration: 105.0, rainwaterHarvesting: 14.0, checkDams: 21.0 },
-            turnLogs: [
-              {
-                turn: 1,
-                message: 'Simulation initialized. Watershed baseline groundwater depth is at 22.0 mbgl.'
-              }
-            ],
-            status: 'IN_PROGRESS'
-          });
+          // Fetch scenario metadata if playing as guest so guest sandbox starts with exact chapter specs!
+          let scenarioObj = null;
+          if (scenarioParam) {
+            const preRes = await api.get(`/scenarios/prebuilt/${encodeURIComponent(scenarioParam)}`).catch(() => null);
+            scenarioObj = preRes?.scenario || null;
+          }
+          setGameState(createGuestState(scenarioObj));
         }
       } catch (err) {
         console.error('Failed to initialize game:', err);
@@ -105,7 +110,6 @@ export default function GameSimulator({ onOpenAuth }) {
     initGame();
   }, [isAuthenticated, scenarioParam]);
 
-  // Handle selecting / deselecting a policy
   const handleTogglePolicy = (policyId) => {
     if (selectedPolicies.includes(policyId)) {
       setSelectedPolicies(selectedPolicies.filter((id) => id !== policyId));
@@ -114,13 +118,11 @@ export default function GameSimulator({ onOpenAuth }) {
     }
   };
 
-  // Calculate total cost of currently selected policies
   const selectedCost = selectedPolicies.reduce((sum, id) => {
     const p = policies.find((item) => item.id === id);
     return sum + (p?.cost || 0);
   }, 0);
 
-  // Execute Turn Action (Advances 1 season)
   const handleAdvanceTurn = async () => {
     if (!gameState || gameState.status !== 'IN_PROGRESS') return;
     setTurnExecuting(true);
@@ -130,72 +132,49 @@ export default function GameSimulator({ onOpenAuth }) {
       if (isAuthenticated && gameState.id !== 'guest-session') {
         const turnRes = await api.post('/simulation/turn', {
           sessionId: gameState.id,
-          selectedPolicies
+          selectedPolicies,
+          expectedVersion: gameState.version
         });
         setGameState(turnRes.state);
-
-        // Show narrative modal of turn outcomes
+        setReplayMeta(turnRes.replayCompression || null);
         const latestLog = turnRes.state.turnLogs[turnRes.state.turnLogs.length - 1];
         setTurnNarrativeModal(latestLog);
-
-        // Victory celebration!
         if (turnRes.state.status === 'WON') {
-          confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+          playVictoryFanfare(soundOn);
+          confetti({ particleCount: 140, spread: 85, origin: { y: 0.6 } });
+          refreshUser();
+        } else if (turnRes.state.waterTableAlarm) {
+          playAlertTone(soundOn);
+        } else {
+          playDropChime(soundOn);
         }
       } else {
-        // Fallback local turn execution if user is playing as unauthenticated guest
-        const nextTurn = gameState.turn + 1;
-        const seasons = ['MONSOON', 'POST_MONSOON', 'SUMMER', 'DROUGHT_SHOCK'];
-        const nextSeason = seasons[(gameState.turn) % 4];
-        
-        let newTable = gameState.currentWaterTable;
-        let newBudget = gameState.budget - selectedCost + 20000;
-        let newScore = gameState.sustainabilityScore;
-
-        if (selectedPolicies.includes('DOM_ROOFTOP_RWH') || selectedPolicies.includes('IND_CHECK_DAMS_WATERSHED')) {
-          newTable = Math.max(5.0, newTable - 1.4);
-          newScore += 4;
-        } else {
-          newTable = newTable + 0.9;
-          newScore -= 2;
-        }
-
-        const updated = {
-          ...gameState,
-          turn: nextTurn,
-          season: nextSeason,
-          currentWaterTable: Number(newTable.toFixed(2)),
-          budget: newBudget,
-          sustainabilityScore: Math.min(100, Math.max(0, newScore)),
-          enactedPolicies: [...gameState.enactedPolicies, ...selectedPolicies],
-          turnLogs: [
-            ...gameState.turnLogs,
-            {
-              turn: gameState.turn,
-              season: gameState.season,
-              waterTable: newTable,
-              message: `Turn ${gameState.turn} completed in ${gameState.season}. Water table is at ${newTable.toFixed(1)} mbgl.`
-            }
-          ]
-        };
+        const updated = executeGuestTurn(gameState, selectedPolicies, policies);
         setGameState(updated);
+        setReplayMeta(null);
         setTurnNarrativeModal(updated.turnLogs[updated.turnLogs.length - 1]);
+        if (updated.status === 'WON') {
+          playVictoryFanfare(soundOn);
+          confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+        } else {
+          playDropChime(soundOn);
+        }
       }
-
-      // Reset selection for the next turn
       setSelectedPolicies([]);
+      setHintData(null);
+      setHintLevel(0);
     } catch (err) {
-      console.error('Turn execution error:', err);
       setError(err.message || 'Error executing simulation turn.');
     } finally {
       setTurnExecuting(false);
     }
   };
 
-  // Restart Simulation
   const handleRestart = async () => {
     setSelectedPolicies([]);
     setTurnNarrativeModal(null);
+    setHintData(null);
+    setHintLevel(0);
     if (isAuthenticated) {
       const sessionRes = await api.post('/simulation/start', {
         mode: scenarioParam ? 'SCENARIO' : 'SANDBOX',
@@ -203,56 +182,90 @@ export default function GameSimulator({ onOpenAuth }) {
       });
       setGameState(sessionRes.state);
     } else {
-      window.location.reload();
+      let scenarioObj = null;
+      if (scenarioParam) {
+        const preRes = await api.get(`/scenarios/prebuilt/${encodeURIComponent(scenarioParam)}`).catch(() => null);
+        scenarioObj = preRes?.scenario || null;
+      }
+      setGameState(createGuestState(scenarioObj));
     }
   };
 
-  // Export handlers (Unit I Streams & Zlib)
+  const handleRequestHint = async () => {
+    const nextLvl = hintLevel >= 3 ? 1 : hintLevel + 1;
+    setHintLevel(nextLvl);
+    try {
+      const res = await api.post('/ai-advisor/hint', {
+        state: gameState,
+        hintLevel: nextLvl
+      });
+      setHintData(res);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleOpenFutureVision = async () => {
+    setFutureOpen(true);
+    setFutureLoading(true);
+    try {
+      const res = await api.post('/simulation/future-vision', { state: gameState });
+      setFutureData(res);
+    } catch (err) {
+      console.error('Future vision error:', err);
+    } finally {
+      setFutureLoading(false);
+    }
+  };
+
+  const handleEasterEgg = async (cardCode) => {
+    setToastMsg('Discovered the forgotten Baoli Stepwell! Unlocked Heritage Knowledge Card (+20 XP).');
+    setTimeout(() => setToastMsg(''), 5000);
+    if (isAuthenticated) {
+      await api.post('/learning/knowledge-cards/unlock', { cardCode, sourceType: 'EASTER_EGG' }).catch(() => {});
+    }
+  };
+
   const handleDownloadGzip = async () => {
     if (!gameState?.id || gameState.id === 'guest-session') {
-      alert('Please sign in to record and stream compressed audit reports.');
+      onOpenAuth();
       return;
     }
-    try {
-      await api.downloadGzipReport(gameState.id);
-    } catch (e) {
-      alert('Error exporting Gzip report: ' + e.message);
-    }
+    await api.downloadGzipReport(gameState.id).catch((e) => alert(e.message));
   };
 
   const handleDownloadCsv = async () => {
     if (!gameState?.id || gameState.id === 'guest-session') {
-      alert('Please sign in to export telemetry records.');
+      onOpenAuth();
       return;
     }
-    try {
-      await api.downloadCsvReport(gameState.id);
-    } catch (e) {
-      alert('Error exporting CSV: ' + e.message);
-    }
+    await api.downloadCsvReport(gameState.id).catch((e) => alert(e.message));
   };
 
-  // Filtered policies by tab
-  const filteredPolicies = policies.filter((p) => {
-    if (activeTab === 'ALL') return true;
-    return p.category === activeTab;
-  });
+  const handleDownloadHtmlReport = async () => {
+    if (!gameState?.id || gameState.id === 'guest-session') {
+      onOpenAuth();
+      return;
+    }
+    await api.downloadSessionHtmlReport(gameState.id).catch((e) => alert(e.message));
+  };
+
+  const filteredPolicies = policies.filter((p) => (activeTab === 'ALL' ? true : p.category === activeTab));
 
   if (loading) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
         <div className="w-10 h-10 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-slate-400 font-medium">Calibrating Hydrological Basin & Piezometers...</p>
+        <p className="text-sm text-slate-400 font-medium">Booting Phaser 2.5D Watershed & Piezometers...</p>
       </div>
     );
   }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Top HUD: Turns, Status, Budget, Sustainability */}
+      {/* Top HUD */}
       <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-wrap items-center justify-between gap-4">
-        {/* Left: Turn & Season */}
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-teal-400">
@@ -263,8 +276,7 @@ export default function GameSimulator({ onOpenAuth }) {
                 {gameState?.seasonLabel || gameState?.season}
               </span>
             </div>
-            {/* Turn Progress Line */}
-            <div className="w-36 sm:w-48 h-2 bg-slate-800 rounded-full mt-1.5 overflow-hidden">
+            <div className="w-40 sm:w-52 h-2 bg-slate-800 rounded-full mt-1.5 overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-teal-500 to-cyan-400 rounded-full transition-all duration-500"
                 style={{ width: `${Math.min(100, ((gameState?.turn || 1) / (gameState?.maxTurns || 12)) * 100)}%` }}
@@ -275,10 +287,9 @@ export default function GameSimulator({ onOpenAuth }) {
           <CGWBStatusBadge stageOfExtraction={gameState?.stageOfExtraction || 85} />
         </div>
 
-        {/* Center: Budget & Sustainability Gauges */}
-        <div className="flex items-center gap-3 sm:gap-6">
+        <div className="flex items-center gap-4 sm:gap-6">
           <div className="text-right">
-            <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider block">Municipal Budget</span>
+            <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider block">Budget</span>
             <span className="font-mono text-lg sm:text-xl font-bold text-amber-400">
               ${(gameState?.budget || 0).toLocaleString()}
             </span>
@@ -287,61 +298,128 @@ export default function GameSimulator({ onOpenAuth }) {
           <div className="h-8 w-px bg-slate-800" />
 
           <div className="text-right">
-            <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider block">Sustainability Score</span>
+            <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider block">Sustainability</span>
             <span className="font-mono text-lg sm:text-xl font-bold text-teal-300">
               {gameState?.sustainabilityScore?.toFixed(1)} / 100
             </span>
           </div>
         </div>
 
-        {/* Right: Quick Action Controls */}
-        <div className="flex items-center gap-2">
-          {/* Export Stream Dropdown */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleOpenFutureVision}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 transition-colors"
+          >
+            <FastForward className="w-3.5 h-3.5" />
+            <span>Future Vision</span>
+          </button>
+
           <button
             onClick={handleDownloadGzip}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
             title="Download Gzip-compressed audit log (Unit I Streams & Zlib)"
           >
             <Download className="w-3.5 h-3.5 text-teal-400" />
-            <span className="hidden sm:inline">Export .json.gz</span>
+            <span className="hidden sm:inline">.json.gz</span>
           </button>
 
           <button
             onClick={handleDownloadCsv}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors hidden md:flex"
-            title="Download CSV telemetry stream"
           >
             <FileText className="w-3.5 h-3.5 text-cyan-400" />
             <span>CSV</span>
           </button>
 
           <button
+            onClick={handleDownloadHtmlReport}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+            title="Download Printable A4 Hydrological Report (.html)"
+          >
+            <Printer className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="hidden sm:inline">A4 Report</span>
+          </button>
+
+          <Link
+            to="/drop-by-drop"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition-colors"
+            title="Switch to Drop-by-Drop Soil Carver Physics Game"
+          >
+            <Droplets className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Drop-by-Drop</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setSoundOn((prev) => !prev)}
+            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+            title={soundOn ? 'Mute Web Audio FX' : 'Enable Web Audio FX'}
+          >
+            {soundOn ? <Volume2 className="w-4 h-4 text-teal-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
+          </button>
+
+          <button
             onClick={handleRestart}
             className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-            title="Restart Watershed Simulation"
+            title="Start Fresh Session"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Guest Mode Sign-in Reminder */}
-      {!isAuthenticated && (
-        <div className="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-between text-xs text-teal-300">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-teal-400 flex-shrink-0" />
-            <span>You are playing in Guest Sandbox mode. Sign in to save games, earn badges, and join live multiplayer cohorts!</span>
+      {/* Mentor Character Briefing & Toast */}
+      {gameState?.mentorCharacter && (
+        <div className="p-4 rounded-xl bg-slate-900/90 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300 flex-shrink-0">
+              <MessageCircle className="w-4 h-4" />
+            </div>
+            <div>
+              <span className="font-bold text-cyan-300">
+                {gameState.mentorCharacter.name} ({gameState.mentorCharacter.role}):
+              </span>
+              <p className="text-slate-200 mt-0.5 italic">"{gameState.mentorCharacter.quote}"</p>
+            </div>
           </div>
           <button
-            onClick={onOpenAuth}
-            className="px-3 py-1 rounded-lg bg-teal-500 text-slate-950 font-bold hover:bg-teal-400 transition-all flex-shrink-0"
+            onClick={handleRequestHint}
+            className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold flex items-center gap-1.5 flex-shrink-0"
           >
-            Sign In / Register
+            <Lightbulb className="w-3.5 h-3.5" />
+            {hintLevel === 0 ? 'Need a Hint? (Level 1)' : `Next Hint (Level ${hintLevel >= 3 ? 1 : hintLevel + 1})`}
           </button>
         </div>
       )}
 
-      {/* Error Banner */}
+      {hintData && (
+        <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/40 text-xs text-amber-200 space-y-1">
+          <strong className="text-amber-300 flex items-center gap-1.5">
+            <Lightbulb className="w-4 h-4" /> {hintData.title}
+          </strong>
+          <p>{hintData.hint}</p>
+        </div>
+      )}
+
+      {toastMsg && (
+        <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
+          <Sparkles className="w-4 h-4" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {!isAuthenticated && (
+        <div className="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-between text-xs text-teal-300">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-teal-400 flex-shrink-0" />
+            <span>Playing Guest Sandbox mode with full physics. Sign in to persist sessions, earn badges, and unlock Hydro-Journal cards!</span>
+          </div>
+          <button onClick={onOpenAuth} className="px-3 py-1 rounded-lg bg-teal-500 text-slate-950 font-bold hover:bg-teal-400 flex-shrink-0">
+            Sign In
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center gap-2 text-rose-300 text-xs">
           <AlertTriangle className="w-4 h-4" />
@@ -349,10 +427,16 @@ export default function GameSimulator({ onOpenAuth }) {
         </div>
       )}
 
-      {/* Visual Hydrogeological Canvas (Cross-Section) */}
-      <AquiferVisualizer state={gameState} />
+      {/* Phaser 2.5D Surface + Subsurface X-Ray Interactive Canvas */}
+      <PhaserWatershedGame
+        state={gameState}
+        selectedZone={selectedZone}
+        onSelectZone={(z) => setSelectedZone(z)}
+        onFilterCategory={(cat) => setActiveTab(cat)}
+        onEasterEggFound={handleEasterEgg}
+      />
 
-      {/* Key Metric Ribbon */}
+      {/* Metric Ribbon */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <MetricCard
           label="Water Table Depth"
@@ -383,33 +467,94 @@ export default function GameSimulator({ onOpenAuth }) {
           value={Math.round(gameState?.waterQualityTds || 400)}
           unit="mg/L"
           color={gameState?.waterQualityTds > 600 ? 'amber' : 'purple'}
-          subtext={gameState?.waterQualityTds > 600 ? 'High mineral dissolution' : 'Fresh potable quality'}
+          subtext={
+            gameState?.aquiferParams?.isCoastal
+              ? `Coastal Saline Wedge: ${gameState?.saltwaterWedgeKm || 0} km`
+              : gameState?.waterQualityTds > 600
+              ? 'Elevated dissolved minerals'
+              : 'Fresh potable quality'
+          }
         />
       </div>
 
-      {/* Policy Selection Console & Turn Controls */}
+      {/* Live Seasonal Hydrograph & Water Balance Strip */}
+      {gameState && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 grid grid-cols-1 lg:grid-cols-3 gap-4 items-center text-xs">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-cyan-300 font-bold uppercase tracking-wider text-[11px]">
+              <Activity className="w-4 h-4" /> Seasonal Hydrograph &amp; Water Balance
+            </div>
+            <div className="flex items-center justify-between bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+              <span className="text-slate-400">Annual Extraction:</span>
+              <strong className="font-mono text-rose-400">{gameState.annualExtraction?.toFixed?.(1) ?? gameState.annualExtraction} MCM</strong>
+            </div>
+            <div className="flex items-center justify-between bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+              <span className="text-slate-400">Annual Recharge:</span>
+              <strong className="font-mono text-teal-400">{gameState.annualRecharge?.toFixed?.(1) ?? gameState.annualRecharge} MCM</strong>
+            </div>
+            {replayMeta && (
+              <div className="text-[11px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg">
+                Zlib Snapshot Synced: {replayMeta.compressedBytes} B ({replayMeta.compressionRatioPct}% saved)
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-2 bg-slate-950 p-3 rounded-xl border border-slate-800">
+            <div className="flex items-center justify-between mb-1.5 text-[11px] text-slate-400">
+              <span>Turn-by-Turn Water Table Trajectory (mbgl — lower/higher line = healthier aquifer)</span>
+              <span className="font-mono text-teal-300">{gameState.turnLogs?.length || 1} seasons logged</span>
+            </div>
+            <svg viewBox="0 0 420 74" className="w-full h-16 overflow-visible">
+              <line x1="8" y1="64" x2="412" y2="64" stroke="#1e293b" strokeWidth="1" />
+              <line x1="8" y1="10" x2="412" y2="10" stroke="#1e293b" strokeWidth="1" strokeDasharray="3 3" />
+              {(() => {
+                const logs = gameState.turnLogs?.length ? gameState.turnLogs : [{ turn: 1, waterTable: gameState.currentWaterTable || 22, soe: gameState.stageOfExtraction || 95 }];
+                const pts = logs.map((l, idx) => {
+                  const x = logs.length === 1 ? 210 : 14 + (idx / (logs.length - 1)) * 392;
+                  const depth = Math.max(4, Math.min(46, Number(l.waterTable ?? 22)));
+                  const y = 10 + ((depth - 4) / 42) * 52;
+                  return { x, y, depth, turn: l.turn || idx + 1 };
+                });
+                const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+                return (
+                  <g>
+                    {pts.length > 1 && <polyline fill="none" stroke="#2dd4bf" strokeWidth="2.5" points={poly} />}
+                    {pts.map((p, i) => (
+                      <g key={i}>
+                        <circle cx={p.x} cy={p.y} r="3.5" fill={p.depth > 35 ? '#fb7185' : '#38bdf8'} />
+                        <text x={p.x} y={Math.max(9, p.y - 6)} textAnchor="middle" fill="#94a3b8" fontSize="8">
+                          {Number(p.depth).toFixed(1)}m
+                        </text>
+                      </g>
+                    ))}
+                  </g>
+                );
+              })()}
+            </svg>
+          </div>
+        </div>
+      )}
+
+      {/* Policy Selection Console */}
       <div className="p-5 sm:p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
           <div>
             <h3 className="text-lg font-bold text-white flex items-center gap-2">
               <Layers className="w-5 h-5 text-teal-400" />
-              Conservation Policy & Infrastructure Interventions
+              Conservation Policy & Infrastructure Console
             </h3>
             <p className="text-xs text-slate-400">
-              Select policies for this turn. Balance your treasury while managing groundwater demand and recharge.
+              Click zones on the Phaser map above or select sector interventions below, then advance the hydrological season.
             </p>
           </div>
 
-          {/* Category Tabs */}
-          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-semibold overflow-x-auto scrollbar-none">
+          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-semibold overflow-x-auto">
             {['ALL', 'AGRICULTURE', 'DOMESTIC', 'INDUSTRIAL', 'RECHARGE'].map((cat) => (
               <button
                 key={cat}
                 onClick={() => setActiveTab(cat)}
                 className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-all ${
-                  activeTab === cat
-                    ? 'bg-teal-500 text-slate-950 shadow-md font-bold'
-                    : 'text-slate-400 hover:text-white'
+                  activeTab === cat ? 'bg-teal-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {cat.charAt(0) + cat.slice(1).toLowerCase()}
@@ -418,13 +563,11 @@ export default function GameSimulator({ onOpenAuth }) {
           </div>
         </div>
 
-        {/* Policy Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredPolicies.map((policy) => {
             const isSelected = selectedPolicies.includes(policy.id);
             const isAlreadyEnacted = gameState?.enactedPolicies?.includes(policy.id);
             const canAfford = (gameState?.budget || 0) >= selectedCost + (isSelected ? 0 : policy.cost);
-
             return (
               <PolicyCard
                 key={policy.id}
@@ -438,21 +581,25 @@ export default function GameSimulator({ onOpenAuth }) {
           })}
         </div>
 
-        {/* Turn Execution Action Bar */}
         <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-slate-400 flex items-center gap-2">
-            <span>Selected for this turn: <strong>{selectedPolicies.length} policy</strong></span>
+            <span>Selected: <strong>{selectedPolicies.length} policies</strong></span>
             <span>•</span>
             <span>Investment: <strong className="text-amber-400">${selectedCost.toLocaleString()}</strong></span>
+            {!hintData && (
+              <button type="button" onClick={handleRequestHint} className="ml-2 text-amber-300 underline hover:text-amber-200">
+                Get Socratic Hint
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <Link
               to="/ai-advisor"
-              className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/30 transition-all flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/30 flex items-center gap-1.5"
             >
               <Bot className="w-4 h-4 text-purple-400" />
-              Ask AquaMentor Advice
+              AquaMentor AI
             </Link>
 
             <button
@@ -461,50 +608,78 @@ export default function GameSimulator({ onOpenAuth }) {
               className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-400 hover:to-cyan-400 text-slate-950 shadow-lg shadow-teal-500/25 transition-all hover:scale-105 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <Play className="w-4 h-4 fill-current" />
-              {turnExecuting ? 'Simulating Hydrology...' : 'Advance Season (Execute Turn)'}
+              {turnExecuting ? 'Simulating...' : gameState?.status === 'IN_PROGRESS' ? 'Advance Season' : `Ended: ${gameState?.status}`}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Turn Result / Narrative Modal */}
+      {/* Turn Result Modal */}
       {turnNarrativeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
           <div className="relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-2.5 text-teal-400">
-              <Sparkles className="w-5 h-5" />
-              <h3 className="text-lg font-bold text-white">Season Report • Turn {turnNarrativeModal.turn}</h3>
+            <div className="flex items-center justify-between gap-2.5 text-teal-400">
+              <div className="flex items-center gap-2.5">
+                {gameState?.status === 'WON' ? <Trophy className="w-6 h-6 text-amber-400" /> : <Sparkles className="w-5 h-5" />}
+                <h3 className="text-lg font-bold text-white">
+                  {gameState?.status === 'WON'
+                    ? `Campaign Complete: ${gameState?.endingTier?.replace(/_/g, ' ') || 'VICTORY'}`
+                    : `Season Report • Turn ${turnNarrativeModal.turn}`}
+                </h3>
+              </div>
+              {gameState?.status === 'WON' && gameState?.stars !== undefined && (
+                <span className="text-amber-400 text-lg tracking-widest">
+                  {'★'.repeat(gameState.stars) + '☆'.repeat(Math.max(0, 3 - gameState.stars))}
+                </span>
+              )}
             </div>
 
             <p className="text-sm text-slate-200 leading-relaxed bg-slate-950 p-4 rounded-xl border border-slate-800">
               {turnNarrativeModal.message}
             </p>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-3 gap-3 text-xs">
               <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                <span className="text-slate-400">Water Table Depth:</span>
-                <p className="text-base font-bold text-teal-300 font-mono mt-0.5">
-                  {turnNarrativeModal.waterTable?.toFixed(1)} mbgl
-                </p>
+                <span className="text-slate-400">Water Table:</span>
+                <p className="text-base font-bold text-teal-300 font-mono mt-0.5">{turnNarrativeModal.waterTable?.toFixed(1)} mbgl</p>
               </div>
-
               <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                <span className="text-slate-400">Next Season:</span>
-                <p className="text-base font-bold text-white font-mono mt-0.5">
-                  {gameState?.season}
-                </p>
+                <span className="text-slate-400">SOE:</span>
+                <p className="text-base font-bold text-cyan-300 font-mono mt-0.5">{turnNarrativeModal.soe || gameState?.stageOfExtraction}%</p>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
+                <span className="text-slate-400">Score:</span>
+                <p className="text-base font-bold text-amber-400 font-mono mt-0.5">{gameState?.sustainabilityScore}</p>
               </div>
             </div>
 
-            <button
-              onClick={() => setTurnNarrativeModal(null)}
-              className="w-full py-2.5 rounded-xl text-sm font-bold bg-teal-500 hover:bg-teal-400 text-slate-950 transition-colors"
-            >
-              Continue to Turn {gameState?.turn}
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setTurnNarrativeModal(null)}
+                className="flex-1 py-2.5 rounded-xl text-sm font-bold bg-teal-500 hover:bg-teal-400 text-slate-950"
+              >
+                {gameState?.status === 'IN_PROGRESS' ? `Continue to Turn ${gameState?.turn}` : 'Review Watershed'}
+              </button>
+              {gameState?.status !== 'IN_PROGRESS' && (
+                <button
+                  onClick={handleRestart}
+                  className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-white"
+                >
+                  Replay
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
+
+      {/* Future Vision Modal */}
+      <FutureVisionModal
+        isOpen={futureOpen}
+        onClose={() => setFutureOpen(false)}
+        data={futureData}
+        loading={futureLoading}
+      />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // server/models/mongoose/WaterAudit.js
 // Unit IV: Mongoose Schema for School & Community Water Auditing
 const mongoose = require('mongoose');
-const { isMongoConnected, inMemoryStore } = require('../../config/mongo');
+const { isMongoConnected, inMemoryStore, persistFallbackToDisk } = require('../../config/mongo');
 
 const WaterAuditSchema = new mongoose.Schema(
   {
@@ -23,7 +23,7 @@ const WaterAuditSchema = new mongoose.Schema(
     roofCatchmentAreaSqM: {
       type: Number,
       required: true,
-      min: [10, 'Roof area must be at least 10 sq.m']
+      min: [5, 'Roof area must be at least 5 sq.m']
     },
     annualRainfallMm: {
       type: Number,
@@ -32,14 +32,14 @@ const WaterAuditSchema = new mongoose.Schema(
     },
     runoffCoefficient: {
       type: Number,
-      default: 0.85, // 0.85 for concrete roof, 0.70 for tiles
+      default: 0.85,
       min: 0.5,
       max: 0.95
     },
     perCapitaDailyConsumptionLiters: {
       type: Number,
       required: true,
-      default: 135 // Standard Bureau of Indian Standards (BIS) LPCD
+      default: 135
     },
     fixtures: [
       {
@@ -57,20 +57,16 @@ const WaterAuditSchema = new mongoose.Schema(
   }
 );
 
-// Virtual: Potential Rainwater Harvesting Volume (Liters/year)
-// Formula: Area (sq.m) * Rainfall (mm) * Runoff Coefficient
 WaterAuditSchema.virtual('annualRwhPotentialLiters').get(function () {
   return Math.round(
     this.roofCatchmentAreaSqM * this.annualRainfallMm * (this.runoffCoefficient || 0.85)
   );
 });
 
-// Virtual: Total Annual Water Demand (Liters/year)
 WaterAuditSchema.virtual('annualWaterDemandLiters').get(function () {
   return Math.round(this.population * this.perCapitaDailyConsumptionLiters * 365);
 });
 
-// Virtual: Self-Sufficiency Index (%)
 WaterAuditSchema.virtual('rwhSelfSufficiencyPercentage').get(function () {
   const demand = this.population * this.perCapitaDailyConsumptionLiters * 365;
   if (!demand) return 0;
@@ -91,7 +87,7 @@ class WaterAuditRepository {
       return await MongooseWaterAuditModel.create(data);
     }
     const doc = {
-      _id: 'audit_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+      _id: 'audit_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
       ...data,
       annualRwhPotentialLiters: Math.round(data.roofCatchmentAreaSqM * data.annualRainfallMm * (data.runoffCoefficient || 0.85)),
       annualWaterDemandLiters: Math.round(data.population * data.perCapitaDailyConsumptionLiters * 365),
@@ -103,6 +99,7 @@ class WaterAuditRepository {
       Math.round((doc.annualRwhPotentialLiters / (doc.annualWaterDemandLiters || 1)) * 100)
     );
     inMemoryStore.audits.push(doc);
+    persistFallbackToDisk();
     return doc;
   }
 
@@ -117,10 +114,12 @@ class WaterAuditRepository {
           .lean(),
         MongooseWaterAuditModel.countDocuments({ userId })
       ]);
-      return { items, total, page, pages: Math.ceil(total / limit) };
+      return { items, total, page, pages: Math.ceil(total / limit) || 1 };
     }
 
-    const filtered = inMemoryStore.audits.filter((a) => a.userId === userId);
+    const filtered = inMemoryStore.audits
+      .filter((a) => a.userId === userId)
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     const total = filtered.length;
     const start = (page - 1) * limit;
     const items = filtered.slice(start, start + limit);

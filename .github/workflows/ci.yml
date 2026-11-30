@@ -1,0 +1,44 @@
+name: AquaQuest CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install root, server, and client dependencies
+        run: |
+          npm ci
+          npm --prefix server ci
+          npm --prefix client ci
+
+      - name: Generate Prisma Client, Sync Schema & Seed Database
+        env:
+          DATABASE_URL: "file:./dev.db"
+        run: |
+          npm --prefix server run prisma:generate
+          npm --prefix server run prisma:push -- --accept-data-loss
+          npm run seed
+
+      - name: Run Automated Backend & Simulation Test Suite
+        env:
+          NODE_ENV: test
+          DATABASE_URL: "file:./dev.db"
+          JWT_SECRET: "ci_test_jwt_secret"
+        run: npm test
+
+      - name: Build Production Client Bundle (React + Vite + Phaser)
+        run: npm run build

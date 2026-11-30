@@ -20,13 +20,24 @@ class ClassroomController {
         throw new AppError(`Classroom PIN '${upperCode}' is already in use. Please pick another code.`, 409);
       }
 
-      const classroom = await prisma.classroom.create({
-        data: {
-          name,
-          code: upperCode,
-          description,
-          teacherId
-        }
+      const classroom = await prisma.$transaction(async (tx) => {
+        const created = await tx.classroom.create({
+          data: {
+            name,
+            code: upperCode,
+            description,
+            teacherId
+          }
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: teacherId,
+            action: 'CLASSROOM_CREATED',
+            details: JSON.stringify({ classroomId: created.id, code: upperCode }),
+            ipAddress: req.ip
+          }
+        });
+        return created;
       });
 
       res.status(201).json({
@@ -53,34 +64,34 @@ class ClassroomController {
         throw new AppError(`Classroom with PIN '${upperCode}' was not found.`, 404);
       }
 
-      // Check if already joined
-      const alreadyJoined = await prisma.classroomStudent.findUnique({
-        where: {
-          classroomId_studentId: {
-            classroomId: classroom.id,
-            studentId
-          }
-        }
-      });
-
-      if (alreadyJoined) {
-        return res.status(200).json({
-          success: true,
-          message: 'You are already enrolled in this classroom.',
-          classroom
+      let newlyEnrolled = false;
+      await prisma.$transaction(async (tx) => {
+        const existingMember = await tx.classroomStudent.findUnique({
+          where: { classroomId_studentId: { classroomId: classroom.id, studentId } }
         });
-      }
-
-      await prisma.classroomStudent.create({
-        data: {
-          classroomId: classroom.id,
-          studentId
+        if (!existingMember) {
+          newlyEnrolled = true;
+          await tx.classroomStudent.upsert({
+            where: { classroomId_studentId: { classroomId: classroom.id, studentId } },
+            update: {},
+            create: { classroomId: classroom.id, studentId }
+          });
+          await tx.auditLog.create({
+            data: {
+              userId: studentId,
+              action: 'CLASSROOM_JOINED',
+              details: JSON.stringify({ classroomId: classroom.id, code: upperCode }),
+              ipAddress: req.ip
+            }
+          });
         }
       });
 
       res.status(200).json({
         success: true,
-        message: `Successfully enrolled in ${classroom.name}!`,
+        message: newlyEnrolled
+          ? `Successfully enrolled in ${classroom.name}!`
+          : 'You are already enrolled in this classroom.',
         classroom
       });
     } catch (err) {
@@ -156,6 +167,13 @@ class ClassroomController {
         throw new AppError('Classroom not found.', 404);
       }
 
+      const isOwner = classroom.teacherId === req.user.id;
+      const isAdmin = req.user.role === 'ADMIN';
+      const isEnrolled = classroom.students.some((s) => s.student.id === req.user.id);
+      if (!isOwner && !isAdmin && !isEnrolled) {
+        throw new AppError('Forbidden: You do not have permission to view this classroom roster.', 403);
+      }
+
       res.status(200).json({
         success: true,
         classroom
@@ -204,3 +222,4 @@ class ClassroomController {
 }
 
 module.exports = ClassroomController;
+

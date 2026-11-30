@@ -72,18 +72,18 @@ const SYLLABUS_UNITS = [
     color: 'indigo',
     topics: [
       {
-        concept: 'Socket.IO Real-Time Classroom Multiplayer',
-        file: 'server/services/socketService.js, client/src/pages/LiveClassroom.jsx',
-        implementation: 'Real-time classroom rooms where teachers trigger synchronized drought crises and students submit choices, broadcasting live community water levels and ranked leaderboards.',
-        vivaQuestion: 'How do Socket.IO rooms work under the hood?',
-        vivaAnswer: 'Socket.IO rooms are server-side virtual channels created with socket.join(roomCode). Messages emitted via io.to(roomCode).emit() are broadcast only to sockets in that specific room channel.'
+        concept: 'Socket.IO Shared Basin & Native WebSocket (/ws/telemetry)',
+        file: 'server/services/socketService.js, server/services/rawWsService.js',
+        implementation: 'Real-time Shared Basin multiplayer rooms via Socket.IO plus native ws WebSocket server on /ws/telemetry.',
+        vivaQuestion: 'How do Socket.IO rooms and native WebSockets complement each other?',
+        vivaAnswer: 'Socket.IO provides room channels, automatic reconnection, and fallback transports for multiplayer classrooms, while the ws server demonstrates low-level RFC 6455 WebSocket upgrade handling.'
       },
       {
-        concept: 'JWT Authentication & Role-Based Access Control (RBAC)',
-        file: 'server/middleware/auth.js, server/middleware/rbac.js',
-        implementation: 'Stateless JSON Web Tokens with HS256 encryption. Role checking middleware enforcing permissions for STUDENT, TEACHER, and ADMIN.',
-        vivaQuestion: 'What are the three parts of a JWT token?',
-        vivaAnswer: 'Header (algorithm and token type), Payload (user claims like id, email, role), and Signature (hash of header + payload signed with server secret key).'
+        concept: 'cookie-parser, express-session, app.all(), JWT & RBAC',
+        file: 'server/server.js, server/middleware/auth.js, server/middleware/rbac.js',
+        implementation: 'HTTP-only cookies via cookie-parser, session tracking via express-session, app.all() header tracing, stateless JWTs, and STUDENT/TEACHER/ADMIN RBAC.',
+        vivaQuestion: 'What is the purpose of app.all("/api/*", ...) in Express?',
+        vivaAnswer: 'app.all() runs custom middleware across every HTTP method (GET, POST, PUT, PATCH, DELETE) on matching routes, ideal for unified tracing headers and security auditing.'
       },
       {
         concept: 'Web Security Headers & Helmet Protection',
@@ -285,3 +285,4 @@ export default function SyllabusModal({ isOpen, onClose }) {
     </div>
   );
 }
+

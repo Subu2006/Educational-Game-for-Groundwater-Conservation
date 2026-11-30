@@ -1,24 +1,35 @@
 // server/middleware/auth.js
-// Unit III: JWT Authentication and Authorization Middleware
+// Unit III: JWT + HTTP-Only Cookie Authentication Middleware
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/prisma');
 
-async function authenticateJWT(req, res, next) {
+function extractToken(req) {
   const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    return authHeader.split(' ')[1];
+  }
+  if (req.cookies && req.cookies.aquaflow_token) {
+    return req.cookies.aquaflow_token;
+  }
+  return null;
+}
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+async function authenticateJWT(req, res, next) {
+  const token = extractToken(req);
+
+  if (!token) {
     return res.status(401).json({
       success: false,
-      error: 'Access denied. Bearer token missing in authorization header.'
+      error: 'Access denied. Bearer token or session cookie missing.'
     });
   }
 
-  const token = authHeader.split(' ')[1];
-
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'aquaflow_super_secret_jwt_key_2026_awd_int222');
-    
-    // Fetch fresh user record from Prisma
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET || 'aquaflow_super_secret_jwt_key_2026_awd_int222'
+    );
+
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
       select: {
@@ -29,7 +40,8 @@ async function authenticateJWT(req, res, next) {
         role: true,
         waterConservationScore: true,
         level: true,
-        totalXp: true
+        totalXp: true,
+        guardianCoins: true
       }
     });
 
@@ -56,22 +68,22 @@ async function authenticateJWT(req, res, next) {
   }
 }
 
-// Optional Auth (for public routes that can personalize if logged in)
 async function optionalAuth(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return next();
-  }
-  const token = authHeader.split(' ')[1];
+  const token = extractToken(req);
+  if (!token) return next();
+
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'aquaflow_super_secret_jwt_key_2026_awd_int222');
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET || 'aquaflow_super_secret_jwt_key_2026_awd_int222'
+    );
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
-      select: { id: true, email: true, username: true, role: true }
+      select: { id: true, email: true, username: true, fullName: true, role: true }
     });
     if (user) req.user = user;
   } catch (e) {
-    // Ignore invalid token in optional auth
+    // Ignore invalid optional token
   }
   next();
 }

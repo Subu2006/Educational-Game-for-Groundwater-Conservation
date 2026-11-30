@@ -155,3 +155,4 @@ This document establishes the official division of responsibilities, deliverable
 ### Member 4 (Simulation & AI):
 - **Q:** *Explain the scientific equation used in the simulation engine to update water table depth.*
 - **A:** It is based on the unconfined aquifer water balance formula: $\Delta S = \text{Annual Recharge} - \text{Annual Extraction}$. The change in hydraulic head is given by $\Delta Head = \Delta S / (\text{Basin Area} \times S_y)$, where $S_y$ is the Specific Yield (set to 0.12 for Deccan basalt alluvium).
+

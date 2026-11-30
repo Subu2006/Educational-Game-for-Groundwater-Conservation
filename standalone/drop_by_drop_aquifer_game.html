@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drop by Drop: Guardians of the Hidden Aquifer — AquaQuest</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #0c2742 0%, #05111e 70%);
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(10, 26, 44, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+    }
+    .nav-active {
+      background: linear-gradient(135deg, #0ea5e9, #14b8a6);
+      color: #031524;
+      font-weight: 800;
+      box-shadow: 0 4px 18px rgba(20, 184, 166, 0.35);
+    }
+    .tool-active {
+      background: linear-gradient(135deg, #2dd4bf, #38bdf8);
+      color: #042f2e;
+      border-color: #99f6e4;
+      box-shadow: 0 0 18px rgba(45, 212, 191, 0.4);
+    }
+    canvas#game-canvas {
+      touch-action: none;
+      cursor: crosshair;
+    }
+    input[type="range"] {
+      accent-color: #2dd4bf;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Compact Single-Row Header -->
+  <header class="sticky top-0 z-40 glass border-b border-sky-400/20">
+    <div class="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-300 via-teal-400 to-emerald-500 flex items-center justify-center text-slate-950 font-black text-base shadow-lg">
+          💧
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-black tracking-tight text-white leading-tight">
+            Drop by Drop <span class="text-teal-300 font-semibold hidden sm:inline">• AquaQuest</span>
+          </h1>
+          <p class="text-[11px] text-sky-200/75">Carve Earth • Guide Rain • Revive the Living Aquifer</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-wrap items-center gap-1" aria-label="Primary Navigation">
+        <button id="tab-game" class="tab-btn nav-active px-3 py-1.5 rounded-lg text-xs sm:text-sm transition">Play Game</button>
+        <button id="tab-lab" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/70 transition">Hydro-Lab</button>
+        <button id="tab-mentor" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/70 transition">Dr. Jal AI</button>
+        <button id="tab-impact" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/70 transition">Certificate &amp; INT222</button>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <div class="hidden sm:flex items-center gap-1.5 bg-slate-900/80 px-2.5 py-1 rounded-lg border border-amber-400/30 text-xs font-bold text-amber-300">
+          <span>★</span><span id="total-stars">0 / 15</span>
+        </div>
+        <button id="btn-mute" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-xs font-semibold text-sky-200 border border-slate-700">
+          Audio: ON
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-4 py-4 space-y-4">
+
+    <!-- ==================== VIEW 1: DROP BY DROP PHYSICS GAME ==================== -->
+    <section id="view-game" class="space-y-3">
+      <!-- Level Selector + Live Progress Strip -->
+      <div class="glass rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+        <div id="level-strip" class="flex flex-wrap items-center gap-1.5"></div>
+        <div class="flex items-center gap-3">
+          <div class="text-xs">
+            <span class="text-slate-400">Aquifer Revival:</span>
+            <strong id="hud-fill" class="text-teal-300 ml-1">0%</strong>
+          </div>
+          <div class="w-28 sm:w-36 h-2.5 bg-slate-900 rounded-full overflow-hidden border border-sky-400/25">
+            <div id="hud-fill-bar" class="h-full bg-gradient-to-r from-sky-400 via-teal-300 to-emerald-400 transition-all duration-200" style="width: 0%"></div>
+          </div>
+          <div class="text-xs font-bold text-amber-300" id="hud-stars">☆☆☆</div>
+        </div>
+      </div>
+
+      <!-- Main Interactive Game Stage -->
+      <div class="relative glass rounded-2xl p-2.5 sm:p-3 shadow-2xl">
+        <!-- Floating 1-Line Objective Banner -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
+          <div>
+            <span id="lvl-badge" class="text-[11px] font-extrabold uppercase tracking-wider text-teal-300">Level 1 • Surya Nagar</span>
+            <h2 id="lvl-title" class="text-sm sm:text-base font-bold text-white leading-snug">Drag through brown soil to guide monsoon rain past the concrete slab into the aquifer!</h2>
+          </div>
+          <div id="purity-pill" class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-bold">
+            Purity: 100%
+          </div>
+        </div>
+
+        <!-- 60fps Tactile Physics Canvas -->
+        <div id="stage-container" class="relative w-full h-[380px] sm:h-[450px] rounded-xl overflow-hidden border border-sky-400/30 bg-slate-950 select-none">
+          <canvas id="game-canvas" class="w-full h-full block"></canvas>
+
+          <!-- Subtle On-Canvas Hint for First 5 Seconds -->
+          <div id="hint-overlay" class="absolute top-3 left-1/2 -translate-x-1/2 bg-slate-950/85 border border-teal-400/40 px-4 py-1.5 rounded-full text-xs font-semibold text-teal-200 shadow-lg pointer-events-none transition-opacity duration-500">
+            👆 Drag across the brown soil to carve a channel, then tap "Pour Monsoon"!
+          </div>
+
+          <!-- Victory / Level Complete Modal Overlay -->
+          <div id="victory-modal" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-20">
+            <div class="pop-in glass max-w-md w-full rounded-2xl p-6 text-center space-y-3 border border-teal-400/40 shadow-2xl">
+              <div id="vic-stars" class="text-3xl tracking-widest text-amber-300">★★★</div>
+              <h3 id="vic-heading" class="text-xl font-black text-white">Aquifer Revived!</h3>
+              <p id="vic-story" class="text-xs text-teal-200 font-medium"></p>
+              <div class="bg-slate-900/90 rounded-xl p-3 text-left border border-sky-500/25">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-sky-300 mb-1">Real-World Groundwater Fact</div>
+                <p id="vic-fact" class="text-xs text-slate-300 leading-relaxed"></p>
+              </div>
+              <div class="flex gap-2 pt-2">
+                <button id="btn-replay-lvl" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700">Replay</button>
+                <button id="btn-next-lvl" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-teal-400 to-sky-400 hover:from-teal-300 hover:to-sky-300 text-slate-950 font-extrabold text-xs shadow-lg">Next Level →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Simple 4-Button Tactile Control Dock -->
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="tool-carve" class="tool-btn tool-active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold border border-teal-400/40 transition flex items-center gap-1.5">
+              <span>⛏️</span> Carve Soil
+            </button>
+            <button id="tool-clay" class="tool-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900/90 text-amber-200 border border-amber-500/30 hover:bg-slate-800 transition flex items-center gap-1.5">
+              <span>🧱</span> Build Clay Dam
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btn-rain" class="px-5 py-2 rounded-xl bg-gradient-to-r from-sky-400 to-teal-400 hover:from-sky-300 hover:to-teal-300 text-slate-950 font-black text-xs sm:text-sm shadow-lg transition flex items-center gap-1.5">
+              <span>🌧️</span> <span id="btn-rain-label">Pour Monsoon</span>
+            </button>
+            <button id="btn-reset" class="px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold border border-slate-700 transition">
+              Reset
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Visual Legend -->
+      <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11px] text-slate-300 px-2">
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-800 inline-block"></span> Carvable Soil</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-600 inline-block"></span> Impervious Concrete / Rock</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-400 inline-block"></span> Bio-Filter (Purifies Toxic Water)</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> Toxic Leak (Block or Filter!)</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-300 inline-block"></span> Golden Dewdrop Star</span>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: HYDRO-LAB ==================== -->
+    <section id="view-lab" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="glass rounded-2xl p-5 space-y-4">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">Real-World Tool 01</span>
+          <h2 class="text-lg font-extrabold text-white">Rooftop Rainwater Harvesting Calculator</h2>
+          <p class="text-xs text-slate-400">CGWB Formula: Rainfall (mm) × Roof Area (m²) × Runoff Coefficient × 0.90 Efficiency</p>
+        </div>
+        <div class="space-y-3 text-xs">
+          <div>
+            <div class="flex justify-between mb-1"><label for="lab-rain">Annual Rainfall</label><strong id="lab-rain-v" class="text-sky-300">800 mm</strong></div>
+            <input id="lab-rain" type="range" min="100" max="2400" step="50" value="800" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between mb-1"><label for="lab-area">Roof Area</label><strong id="lab-area-v" class="text-sky-300">120 m²</strong></div>
+            <input id="lab-area" type="range" min="20" max="800" step="10" value="120" class="w-full" />
+          </div>
+          <div>
+            <label for="lab-coeff" class="block mb-1">Roof Material</label>
+            <select id="lab-coeff" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+              <option value="0.85">Concrete / RCC Roof (0.85)</option>
+              <option value="0.90">Metal Sheet Roof (0.90)</option>
+              <option value="0.75">Clay Tile Roof (0.75)</option>
+              <option value="0.50">Vegetated Green Roof (0.50)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 bg-slate-950/75 p-3.5 rounded-xl border border-teal-500/25 text-center">
+          <div><div class="text-[10px] text-slate-400">Harvestable/yr</div><div id="lab-litres" class="text-sm font-black text-teal-300">73,440 L</div></div>
+          <div><div class="text-[10px] text-slate-400">Tank Size</div><div id="lab-tank" class="text-sm font-black text-sky-300">18,500 L</div></div>
+          <div><div class="text-[10px] text-slate-400">Family Days</div><div id="lab-days" class="text-sm font-black text-emerald-300">136 d</div></div>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-5 space-y-4">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-sky-300">Real-World Grounding</span>
+          <h2 class="text-lg font-extrabold text-white">India Groundwater Snapshot (CGWB 2025)</h2>
+          <p class="text-xs text-slate-400">Official Dynamic Ground Water Resources Assessment of India (CGWB / PIB 2025).</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-sky-500/20">
+            <div class="text-slate-400">Annual Recharge</div>
+            <div class="text-xl font-black text-sky-300">448.52 BCM</div>
+          </div>
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-teal-500/20">
+            <div class="text-slate-400">Extractable Resource</div>
+            <div class="text-xl font-black text-teal-300">407.75 BCM</div>
+          </div>
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-amber-500/20">
+            <div class="text-slate-400">Annual Extraction</div>
+            <div class="text-xl font-black text-amber-300">247.22 BCM</div>
+          </div>
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-rose-500/20">
+            <div class="text-slate-400">Over-Exploited Units</div>
+            <div class="text-xl font-black text-rose-300">730 / 6,762</div>
+          </div>
+        </div>
+        <div class="bg-slate-950/70 p-3 rounded-xl border border-indigo-400/25 flex items-center justify-between">
+          <span class="text-xs text-slate-300">National Stage of Groundwater Extraction:</span>
+          <strong class="text-base font-black text-indigo-300">60.63%</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: DR. JAL AI MENTOR ==================== -->
+    <section id="view-mentor" class="hidden glass rounded-2xl p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Dr. Jal — Socratic AI Hydro-Mentor (RAG)</h2>
+          <p class="text-xs text-teal-300">Grounded in CGWB 2025 &amp; hydrogeology passages via cosine-similarity retrieval.</p>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button class="q-chip px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-200 text-xs">Why does concrete block recharge?</button>
+          <button class="q-chip px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-200 text-xs">How do bio-filters stop pollution?</button>
+          <button class="q-chip px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-200 text-xs">Explain coastal saltwater intrusion</button>
+        </div>
+      </div>
+      <div id="chat-log" class="h-72 overflow-y-auto space-y-2.5 pr-1 text-sm"></div>
+      <form id="chat-form" class="flex gap-2">
+        <input id="chat-input" type="text" placeholder="Ask Dr. Jal anything about aquifers, rainwater harvesting, or India's groundwater..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-teal-400" />
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-extrabold text-sm">Ask</button>
+      </form>
+    </section>
+
+    <!-- ==================== VIEW 4: CERTIFICATE & INT222 ==================== -->
+    <section id="view-impact" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 glass rounded-2xl p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-extrabold text-white">Stewardship Certificate (SVG Renderer)</h2>
+              <p class="text-xs text-slate-400">Type your name and download your live conservation badge.</p>
+            </div>
+            <div class="flex gap-2">
+              <input id="cert-student" type="text" value="Groundwater Guardian" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-44" />
+              <button id="btn-dl-svg" class="px-3 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-slate-950 font-extrabold text-xs">Download SVG</button>
+            </div>
+          </div>
+          <div id="svg-wrap" class="rounded-xl overflow-hidden border border-teal-400/30 bg-slate-950"></div>
+        </div>
+
+        <div class="lg:col-span-5 glass rounded-2xl p-5 space-y-3">
+          <h3 class="text-sm font-extrabold uppercase tracking-wider text-teal-300">INT222 Full-Stack Coverage</h3>
+          <div class="space-y-2 text-xs text-slate-300">
+            <div class="bg-slate-900/75 p-2.5 rounded-xl border border-slate-800"><strong class="text-sky-300">Unit I:</strong> Node EventEmitter, Callbacks, fs/JSON, Streams + Zlib gzip compression.</div>
+            <div class="bg-slate-900/75 p-2.5 rounded-xl border border-slate-800"><strong class="text-sky-300">Unit II:</strong> Express v1/v2 Routers, express-validator, error middleware, core Node http service.</div>
+            <div class="bg-slate-900/75 p-2.5 rounded-xl border border-slate-800"><strong class="text-sky-300">Unit III:</strong> Socket.IO Shared Basin Arena &amp; Chat, JWT + Session, cookie-parser, RBAC, Helmet.</div>
+            <div class="bg-slate-900/75 p-2.5 rounded-xl border border-slate-800"><strong class="text-sky-300">Unit IV &amp; V:</strong> Polyglot MongoDB/Mongoose (pagination) + PostgreSQL/Prisma ORM + raw SQL.</div>
+            <div class="bg-slate-900/75 p-2.5 rounded-xl border border-slate-800"><strong class="text-sky-300">Unit VI:</strong> Automated node:test + Jest/Supertest suites, OpenAI RAG Mentor, Docker &amp; GitHub CI.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. WEB AUDIO SYNTH (Pentatonic Water Droplet Harp & Ear-Candy Feedback)
+    // =========================================================================
+    let soundOn = true;
+    let actx = null;
+    const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    let dropNoteIdx = 0;
+
+    function tone(freq, dur = 0.11, type = 'sine', vol = 0.05) {
+      if (!soundOn) return;
+      try {
+        if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+        if (actx.state === 'suspended') actx.resume();
+        const o = actx.createOscillator();
+        const g = actx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, actx.currentTime);
+        g.gain.setValueAtTime(vol, actx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0008, actx.currentTime + dur);
+        o.connect(g); g.connect(actx.destination);
+        o.start(); o.stop(actx.currentTime + dur);
+      } catch (_e) {}
+    }
+
+    function playDropChime() {
+      const f = PENTATONIC[dropNoteIdx % PENTATONIC.length];
+      dropNoteIdx++;
+      tone(f, 0.14, 'sine', 0.035);
+    }
+
+    function playVictoryFanfare() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => tone(f, 0.25, 'triangle', 0.06), i * 110);
+      });
+    }
+
+    // =========================================================================
+    // 2. GRID-BASED TACTILE PHYSICS ENGINE ("DROP BY DROP")
+    // Grid cells: 0=Air, 1=Soil(carvable), 2=Concrete/Rock, 3=Clay Dam, 4=Bio-Filter, 5=Aquifer Basin
+    // =========================================================================
+    const GW = 160;
+    const GH = 96;
+    const SURFACE_ROW = 22; // Top 22 rows are the living village sky & surface
+
+    const LEVELS = [
+      {
+        id: 0,
+        name: 'Surya Nagar',
+        badge: 'Level 1 • Surya Nagar',
+        prompt: 'Drag through brown soil to guide monsoon rain around the concrete slab into the glowing aquifer!',
+        story: 'Surya Nagar\'s dry village wells are brimming again—trees and gardens are blooming above!',
+        fact: 'Urban concrete blocks up to 86% of rainfall from reaching the soil. Routing roof runoff into permeable recharge pits lifts local water tables rapidly.',
+        rainSpouts: [{ x: 38, type: 'clean' }, { x: 46, type: 'clean' }],
+        toxicSpouts: [],
+        goalDrops: 90,
+        stars: [{ x: 44, y: 42 }, { x: 108, y: 58 }, { x: 84, y: 76 }],
+        build(grid) {
+          // Impervious urban concrete slab blocking direct fall
+          fillRect(grid, 18, 48, 66, 6, 2);
+          // Aquifer basin at bottom
+          fillRect(grid, 48, 84, 68, 12, 5);
+        }
+      },
+      {
+        id: 1,
+        name: 'Loha Corridor',
+        badge: 'Level 2 • Loha Corridor',
+        prompt: 'A factory is leaking RED toxic water! Route it through the GREEN Bio-Filter (or seal it with Clay Dam) before it hits the aquifer!',
+        story: 'You neutralized the industrial plume! Clean, filtered water is now replenishing the town.',
+        fact: 'CGWB guidance emphasizes that artificial recharge must never inject untreated effluent—filtration and Zero-Liquid-Discharge treatment protect drinking aquifers.',
+        rainSpouts: [{ x: 34, type: 'clean' }],
+        toxicSpouts: [{ x: 118, type: 'toxic' }],
+        goalDrops: 95,
+        stars: [{ x: 38, y: 48 }, { x: 102, y: 54 }, { x: 78, y: 74 }],
+        build(grid) {
+          fillRect(grid, 62, 34, 10, 32, 2);
+          // Green Bio-Charcoal Filter chamber
+          fillRect(grid, 90, 56, 26, 8, 4);
+          fillRect(grid, 44, 84, 72, 12, 5);
+        }
+      },
+      {
+        id: 2,
+        name: 'Harit Valley',
+        badge: 'Level 3 • Harit Valley',
+        prompt: 'Carve a Y-shaped recharge channel to split monsoon water around the hard-rock ridge and collect all 3 stars!',
+        story: 'Both farming wells in Harit Valley are restored—sustainable drip farms can thrive all summer!',
+        fact: 'Over-pumping closely spaced farm borewells creates overlapping cones of depression. Check dams and split recharge channels restore basin equity.',
+        rainSpouts: [{ x: 78, type: 'clean' }, { x: 82, type: 'clean' }],
+        toxicSpouts: [],
+        goalDrops: 105,
+        stars: [{ x: 42, y: 56 }, { x: 118, y: 56 }, { x: 80, y: 74 }],
+        build(grid) {
+          // Central basalt rock ridge
+          fillRect(grid, 60, 44, 40, 12, 2);
+          fillRect(grid, 20, 84, 48, 12, 5);
+          fillRect(grid, 92, 84, 48, 12, 5);
+        }
+      },
+      {
+        id: 3,
+        name: 'Neel Coast',
+        badge: 'Level 4 • Neel Coast',
+        prompt: 'Route BOTH monsoon streams through the bio-filter and past the coastal rock shelf to push back saltwater intrusion!',
+        story: 'Freshwater hydraulic pressure is restored—Neel Coast\'s drinking wells are safe from seawater!',
+        fact: 'In coastal aquifers, excessive pumping drops freshwater pressure and draws seawater inland. Freshwater recharge barriers push the salt line back.',
+        rainSpouts: [{ x: 30, type: 'clean' }, { x: 72, type: 'clean' }],
+        toxicSpouts: [{ x: 132, type: 'toxic' }],
+        goalDrops: 110,
+        stars: [{ x: 52, y: 46 }, { x: 112, y: 56 }, { x: 64, y: 76 }],
+        build(grid) {
+          fillRect(grid, 14, 52, 42, 6, 2);
+          fillRect(grid, 84, 38, 22, 6, 2);
+          fillRect(grid, 102, 60, 26, 8, 4);
+          fillRect(grid, 34, 84, 86, 12, 5);
+        }
+      },
+      {
+        id: 4,
+        name: 'Basin Zero',
+        badge: 'Level 5 • Basin Zero Finale',
+        prompt: 'Master challenge! Combine soil carving, clay dams, and bio-filtration to revive the entire regional watershed!',
+        story: 'LEGENDARY GUARDIAN! You transformed Basin Zero into a thriving, resilient 2050 oasis!',
+        fact: 'India\'s 2025 CGWB assessment reports 448.52 BCM annual recharge vs. 247.22 BCM extraction (60.63% stage), with 730 over-exploited units needing community recharge.',
+        rainSpouts: [{ x: 28, type: 'clean' }, { x: 80, type: 'clean' }],
+        toxicSpouts: [{ x: 130, type: 'toxic' }],
+        goalDrops: 120,
+        stars: [{ x: 46, y: 44 }, { x: 80, y: 64 }, { x: 122, y: 54 }],
+        build(grid) {
+          fillRect(grid, 12, 48, 36, 5, 2);
+          fillRect(grid, 64, 50, 34, 5, 2);
+          fillRect(grid, 108, 60, 28, 8, 4);
+          fillRect(grid, 26, 84, 108, 12, 5);
+        }
+      }
+    ];
+
+    function fillRect(grid, x, y, w, h, val) {
+      for (let r = y; r < y + h; r++) {
+        for (let c = x; c < x + w; c++) {
+          if (r >= SURFACE_ROW && r < GH && c >= 0 && c < GW) {
+            grid[r * GW + c] = val;
+          }
+        }
+      }
+    }
+
+    const game = {
+      levelIdx: 0,
+      grid: new Uint8Array(GW * GH),
+      particles: [],
+      confetti: [],
+      stars: [],
+      tool: 'carve', // 'carve' | 'clay'
+      raining: false,
+      pointerDown: false,
+      lastPointer: null,
+      collectedDrops: 0,
+      toxicDropsHit: 0,
+      won: false,
+      bestStars: [0, 0, 0, 0, 0],
+      tick: 0
+    };
+
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+
+    function initLevel(idx) {
+      game.levelIdx = idx;
+      const lvl = LEVELS[idx];
+      game.grid.fill(0);
+      // Fill underground with carvable soil
+      for (let r = SURFACE_ROW; r < GH; r++) {
+        for (let c = 0; c < GW; c++) {
+          game.grid[r * GW + c] = 1;
+        }
+      }
+      // Carve small entry pockets right under spouts so water starts smoothly
+      [...lvl.rainSpouts, ...lvl.toxicSpouts].forEach((sp) => {
+        carveCircle(sp.x, SURFACE_ROW + 4, 6, 0, true);
+      });
+      lvl.build(game.grid);
+
+      game.particles = [];
+      game.confetti = [];
+      game.stars = lvl.stars.map((s) => ({ ...s, collected: false }));
+      game.collectedDrops = 0;
+      game.toxicDropsHit = 0;
+      game.raining = false;
+      game.won = false;
+
+      document.getElementById('lvl-badge').textContent = lvl.badge;
+      document.getElementById('lvl-title').textContent = lvl.prompt;
+      document.getElementById('btn-rain-label').textContent = 'Pour Monsoon';
+      document.getElementById('victory-modal').classList.add('hidden');
+      document.getElementById('hint-overlay').style.opacity = idx === 0 ? '1' : '0';
+
+      renderLevelStrip();
+      updateHud();
+    }
+
+    function carveCircle(gx, gy, radius, targetVal, force = false) {
+      const r2 = radius * radius;
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy > r2) continue;
+          const x = Math.round(gx + dx);
+          const y = Math.round(gy + dy);
+          if (x < 1 || x >= GW - 1 || y < SURFACE_ROW || y >= GH - 1) continue;
+          const cur = game.grid[y * GW + x];
+          if (!force) {
+            if (targetVal === 0 && (cur === 2 || cur === 4 || cur === 5)) continue;
+            if (targetVal === 3 && (cur === 2 || cur === 4 || cur === 5)) continue;
+          }
+          game.grid[y * GW + x] = targetVal;
+        }
+      }
+    }
+
+    function applyToolAt(clientX, clientY) {
+      if (game.won) return;
+      const rect = canvas.getBoundingClientRect();
+      const gx = ((clientX - rect.left) / rect.width) * GW;
+      const gy = ((clientY - rect.top) / rect.height) * GH;
+
+      if (gy < SURFACE_ROW) return;
+      document.getElementById('hint-overlay').style.opacity = '0';
+
+      const val = game.tool === 'carve' ? 0 : 3;
+      const radius = game.tool === 'carve' ? 5 : 4;
+
+      if (game.lastPointer) {
+        const steps = Math.max(1, Math.ceil(Math.hypot(gx - game.lastPointer.x, gy - game.lastPointer.y) / 2));
+        for (let i = 0; i <= steps; i++) {
+          const ix = game.lastPointer.x + ((gx - game.lastPointer.x) * i) / steps;
+          const iy = game.lastPointer.y + ((gy - game.lastPointer.y) * i) / steps;
+          carveCircle(ix, iy, radius, val);
+        }
+      } else {
+        carveCircle(gx, gy, radius, val);
+      }
+      game.lastPointer = { x: gx, y: gy };
+      if (game.tick % 4 === 0) tone(game.tool === 'carve' ? 190 : 280, 0.04, 'triangle', 0.025);
+    }
+
+    function stepPhysics() {
+      game.tick++;
+      const lvl = LEVELS[game.levelIdx];
+
+      // Spawn water & toxic droplets when raining
+      if (game.raining && !game.won && game.particles.length < 280) {
+        if (game.tick % 2 === 0) {
+          for (const sp of lvl.rainSpouts) {
+            game.particles.push({
+              x: sp.x + (Math.random() - 0.5) * 4,
+              y: 6 + Math.random() * 4,
+              vx: (Math.random() - 0.5) * 0.35,
+              vy: 0.7,
+              type: 'clean'
+            });
+          }
+        }
+        if (game.tick % 5 === 0) {
+          for (const sp of lvl.toxicSpouts) {
+            game.particles.push({
+              x: sp.x + (Math.random() - 0.5) * 3,
+              y: SURFACE_ROW - 1,
+              vx: (Math.random() - 0.5) * 0.25,
+              vy: 0.55,
+              type: 'toxic'
+            });
+          }
+        }
+      }
+
+      // Move particles through grid with smooth slope-sliding
+      const nextParticles = [];
+      for (const p of game.particles) {
+        p.vy = Math.min(1.8, p.vy + 0.09);
+        const nx = p.x + p.vx;
+        const ny = p.y + p.vy;
+        const cx = Math.floor(nx);
+        const cy = Math.floor(ny);
+
+        if (cx < 1 || cx >= GW - 1 || cy >= GH - 1) continue;
+
+        const cell = cy < 0 ? 0 : game.grid[cy * GW + cx];
+
+        if (cell === 5) {
+          // Reached Aquifer Basin!
+          if (p.type === 'clean') {
+            game.collectedDrops++;
+            if (game.collectedDrops % 4 === 0) playDropChime();
+          } else {
+            game.toxicDropsHit++;
+            game.collectedDrops = Math.max(0, game.collectedDrops - 1);
+            if (game.toxicDropsHit % 4 === 0) tone(150, 0.08, 'sawtooth', 0.03);
+          }
+          continue;
+        }
+
+        if (cell === 4) {
+          // Bio-Charcoal Filter purifies toxic droplets into sparkling clean water!
+          if (p.type === 'toxic') {
+            p.type = 'clean';
+            tone(740, 0.06, 'sine', 0.025);
+          }
+          p.x = nx;
+          p.y = ny;
+          p.vy = Math.min(p.vy, 0.8);
+          nextParticles.push(p);
+          continue;
+        }
+
+        if (cell === 0) {
+          p.x = nx;
+          p.y = ny;
+          p.vx *= 0.96;
+        } else {
+          // Blocked below -> try sliding diagonally down-left / down-right or sideways
+          const dir = Math.random() < 0.5 ? -1 : 1;
+          const tryOffsets = [[dir, 1], [-dir, 1], [dir * 2, 1], [-dir * 2, 1], [dir, 0], [-dir, 0]];
+          let moved = false;
+          for (const [ox, oy] of tryOffsets) {
+            const tx = Math.floor(p.x + ox);
+            const ty = Math.floor(p.y + oy);
+            if (tx > 0 && tx < GW - 1 && ty >= 0 && ty < GH - 1) {
+              const tc = game.grid[ty * GW + tx];
+              if (tc === 0 || tc === 4 || tc === 5) {
+                p.x += ox * 0.85;
+                p.y += oy * 0.85;
+                p.vx = ox * 0.35;
+                p.vy = oy * 0.45;
+                moved = true;
+                break;
+              }
+            }
+          }
+          if (!moved) {
+            p.vy = 0;
+            p.vx = (Math.random() - 0.5) * 0.6;
+          }
+        }
+
+        // Check star collection (clean water only!)
+        if (p.type === 'clean') {
+          for (const st of game.stars) {
+            if (!st.collected && Math.hypot(p.x - st.x, p.y - st.y) < 6.5) {
+              st.collected = true;
+              tone(880, 0.16, 'triangle', 0.06);
+              setTimeout(() => tone(1174, 0.18, 'sine', 0.05), 70);
+            }
+          }
+        }
+
+        nextParticles.push(p);
+      }
+      game.particles = nextParticles;
+
+      // Update confetti
+      game.confetti.forEach((c) => {
+        c.x += c.vx; c.y += c.vy; c.vy += 0.06; c.life--;
+      });
+      game.confetti = game.confetti.filter((c) => c.life > 0);
+
+      // Check victory
+      const fillPct = Math.min(100, Math.round((game.collectedDrops / lvl.goalDrops) * 100));
+      if (fillPct >= 100 && !game.won) {
+        triggerVictory();
+      }
+      if (game.tick % 6 === 0) updateHud();
+    }
+
+    function triggerVictory() {
+      game.won = true;
+      game.raining = false;
+      const lvl = LEVELS[game.levelIdx];
+      const starsEarned = Math.max(1, game.stars.filter((s) => s.collected).length);
+      if (starsEarned > game.bestStars[game.levelIdx]) {
+        game.bestStars[game.levelIdx] = starsEarned;
+      }
+      playVictoryFanfare();
+
+      // Spawn celebration confetti
+      for (let i = 0; i < 60; i++) {
+        game.confetti.push({
+          x: GW / 2 + (Math.random() - 0.5) * 40,
+          y: SURFACE_ROW,
+          vx: (Math.random() - 0.5) * 2.5,
+          vy: -Math.random() * 2.5 - 0.5,
+          color: ['#2dd4bf', '#38bdf8', '#fbbf24', '#34d399'][i % 4],
+          life: 90
+        });
+      }
+
+      document.getElementById('vic-stars').textContent = '★'.repeat(starsEarned) + '☆'.repeat(3 - starsEarned);
+      document.getElementById('vic-heading').textContent = `${lvl.name} Aquifer Revived!`;
+      document.getElementById('vic-story').textContent = lvl.story;
+      document.getElementById('vic-fact').textContent = lvl.fact;
+      document.getElementById('btn-next-lvl').textContent =
+        game.levelIdx < LEVELS.length - 1 ? 'Next Level →' : 'Play Again from Level 1';
+      document.getElementById('victory-modal').classList.remove('hidden');
+
+      renderLevelStrip();
+      updateHud();
+      renderCertificate();
+    }
+
+    // =========================================================================
+    // 3. GOOSEBUMPS 60FPS RENDERING (Living Blooming Surface + Glowing Aquifer)
+    // =========================================================================
+    function renderGame() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cw = w / GW;
+      const ch = h / GH;
+      const surfPx = SURFACE_ROW * ch;
+      const lvl = LEVELS[game.levelIdx];
+      const fillRatio = Math.min(1, game.collectedDrops / lvl.goalDrops);
+
+      // 1. Living Sky Gradient (transitions from arid dusk to vibrant golden-blue oasis sky!)
+      const sky = ctx.createLinearGradient(0, 0, 0, surfPx);
+      sky.addColorStop(0, fillRatio > 0.5 ? '#0b3a60' : '#182438');
+      sky.addColorStop(1, fillRatio > 0.5 ? '#227c9d' : '#4a3d33');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, surfPx);
+
+      // Glowing Sun / Horizon
+      ctx.fillStyle = `rgba(253, 224, 71, ${0.15 + fillRatio * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(w * 0.85, surfPx * 0.42, 22 + fillRatio * 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Living Grass Strip that blooms from dusty brown to lush emerald!
+      const rGrass = Math.round(138 - fillRatio * 108);
+      const gGrass = Math.round(108 + fillRatio * 82);
+      const bGrass = Math.round(68 + fillRatio * 34);
+      ctx.fillStyle = `rgb(${rGrass},${gGrass},${bGrass})`;
+      ctx.fillRect(0, surfPx - 7, w, 9);
+
+      // Village Houses & Blooming Trees on the Surface
+      const housePositions = [0.12, 0.56, 0.72];
+      housePositions.forEach((hp, i) => {
+        const hx = w * hp;
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(hx, surfPx - 26, 26, 20);
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(hx - 4, surfPx - 26);
+        ctx.lineTo(hx + 13, surfPx - 38);
+        ctx.lineTo(hx + 30, surfPx - 26);
+        ctx.fill();
+        // Warm glowing windows as village revives!
+        ctx.fillStyle = fillRatio > 0.35 ? '#fde047' : '#64748b';
+        ctx.fillRect(hx + 6, surfPx - 20, 5, 6);
+        ctx.fillRect(hx + 15, surfPx - 20, 5, 6);
+
+        // Tree next to house blooms with leaves as aquifer fills!
+        const tx = hx + 36;
+        ctx.fillStyle = '#5c4033';
+        ctx.fillRect(tx, surfPx - 20, 4, 14);
+        if (fillRatio > 0.15) {
+          ctx.fillStyle = i % 2 === 0 ? '#10b981' : '#22c55e';
+          ctx.beginPath();
+          ctx.arc(tx + 2, surfPx - 24, 6 + fillRatio * 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // Rain Clouds above spouts
+      lvl.rainSpouts.forEach((sp) => {
+        const cx = sp.x * cw;
+        ctx.fillStyle = game.raining ? 'rgba(186, 230, 253, 0.92)' : 'rgba(148, 163, 184, 0.65)';
+        ctx.beginPath();
+        ctx.arc(cx - 14, 24, 14, 0, Math.PI * 2);
+        ctx.arc(cx, 18, 18, 0, Math.PI * 2);
+        ctx.arc(cx + 15, 24, 14, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Toxic Factory Pipe (if level has toxic spouts)
+      lvl.toxicSpouts.forEach((sp) => {
+        const fx = sp.x * cw;
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(fx - 14, surfPx - 30, 28, 26);
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillRect(fx - 4, surfPx - 10, 8, 12);
+      });
+
+      // 2. Underground Cavern Backdrop
+      ctx.fillStyle = '#091521';
+      ctx.fillRect(0, surfPx, w, h - surfPx);
+
+      // 3. Draw Terrain Grid Cells
+      for (let r = SURFACE_ROW; r < GH; r++) {
+        for (let c = 0; c < GW; c++) {
+          const v = game.grid[r * GW + c];
+          if (v === 0) continue;
+          if (v === 1) {
+            // Rich layered soil tone
+            ctx.fillStyle = r < 42 ? '#7c4d2b' : r < 66 ? '#633c22' : '#4a2c1a';
+          } else if (v === 2) {
+            ctx.fillStyle = '#475569'; // Impervious concrete/rock
+          } else if (v === 3) {
+            ctx.fillStyle = '#d97706'; // Player clay dam
+          } else if (v === 4) {
+            ctx.fillStyle = '#10b981'; // Bio-Charcoal Filter
+          } else if (v === 5) {
+            ctx.fillStyle = 'rgba(14, 116, 144, 0.35)'; // Aquifer basin outline
+          }
+          ctx.fillRect(c * cw, r * ch, Math.ceil(cw), Math.ceil(ch));
+        }
+      }
+
+      // 4. Rising Glowing Water inside Aquifer Basin
+      const aqTopPx = (84 + (1 - fillRatio) * 11) * ch;
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.62)';
+      for (let c = 0; c < GW; c++) {
+        if (game.grid[86 * GW + c] === 5) {
+          const wave = Math.sin(c * 0.25 + game.tick * 0.12) * 2;
+          ctx.fillRect(c * cw, aqTopPx + wave, Math.ceil(cw), h - aqTopPx);
+        }
+      }
+
+      // 5. Golden Dewdrop Stars
+      for (const st of game.stars) {
+        if (st.collected) continue;
+        const sx = st.x * cw;
+        const sy = st.y * ch + Math.sin(game.tick * 0.08 + st.x) * 2.5;
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 16px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('★', sx, sy);
+      }
+
+      // 6. Glowing Water & Toxic Particles
+      for (const p of game.particles) {
+        const px = p.x * cw;
+        const py = p.y * ch;
+        ctx.fillStyle = p.type === 'clean' ? '#38bdf8' : '#fb7185';
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 7. Celebration Confetti
+      for (const c of game.confetti) {
+        ctx.fillStyle = c.color;
+        ctx.fillRect(c.x * cw, c.y * ch, 5, 5);
+      }
+
+      // Subtle Filter label
+      if (lvl.id === 1 || lvl.id === 3 || lvl.id === 4) {
+        ctx.fillStyle = 'rgba(236, 253, 245, 0.9)';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        const fx = lvl.id === 1 ? 103 * cw : lvl.id === 3 ? 115 * cw : 122 * cw;
+        const fy = lvl.id === 1 ? 60 * ch : 64 * ch;
+        ctx.fillText('BIO-FILTER', fx, fy);
+      }
+    }
+
+    function loop() {
+      stepPhysics();
+      renderGame();
+      requestAnimationFrame(loop);
+    }
+
+    // =========================================================================
+    // 4. HUD, LEVEL STRIP, HYDRO-LAB, DR. JAL RAG & CERTIFICATE
+    // =========================================================================
+    function renderLevelStrip() {
+      const strip = document.getElementById('level-strip');
+      strip.innerHTML = LEVELS.map((l, i) => {
+        const active = i === game.levelIdx;
+        const st = game.bestStars[i];
+        return `<button data-lvl="${i}" class="lvl-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition ${
+          active ? 'bg-sky-500/25 border-teal-400 text-white' : 'bg-slate-900/75 border-slate-800 text-slate-300 hover:border-sky-500/40'
+        }">L${i + 1}: ${l.name} ${st > 0 ? `<span class="text-amber-300 ml-1">${'★'.repeat(st)}</span>` : ''}</button>`;
+      }).join('');
+      strip.querySelectorAll('.lvl-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          tone(500, 0.07);
+          initLevel(Number(b.dataset.lvl));
+        });
+      });
+    }
+
+    function updateHud() {
+      const lvl = LEVELS[game.levelIdx];
+      const pct = Math.min(100, Math.round((game.collectedDrops / lvl.goalDrops) * 100));
+      const purity = Math.max(40, 100 - game.toxicDropsHit * 3);
+      const earned = game.stars.filter((s) => s.collected).length;
+      const totalBest = game.bestStars.reduce((a, b) => a + b, 0);
+
+      document.getElementById('hud-fill').textContent = `${pct}%`;
+      document.getElementById('hud-fill-bar').style.width = `${pct}%`;
+      document.getElementById('hud-stars').textContent = '★'.repeat(earned) + '☆'.repeat(3 - earned);
+      document.getElementById('purity-pill').textContent = `Purity: ${purity}%`;
+      document.getElementById('total-stars').textContent = `${totalBest} / 15`;
+    }
+
+    function updateLab() {
+      const rain = Number(document.getElementById('lab-rain').value);
+      const area = Number(document.getElementById('lab-area').value);
+      const coeff = Number(document.getElementById('lab-coeff').value);
+      const net = Math.round(rain * area * coeff * 0.9);
+      const tank = Math.max(1000, Math.ceil((net * 0.25) / 500) * 500);
+      const days = Math.round(net / 540);
+      document.getElementById('lab-rain-v').textContent = `${rain} mm`;
+      document.getElementById('lab-area-v').textContent = `${area} m²`;
+      document.getElementById('lab-litres').textContent = `${net.toLocaleString()} L`;
+      document.getElementById('lab-tank').textContent = `${tank.toLocaleString()} L`;
+      document.getElementById('lab-days').textContent = `${days} d`;
+    }
+
+    const RAG_DOCS = [
+      { title: 'Impervious Concrete & Runoff', source: 'Watershed Hydrology', keys: ['concrete', 'block', 'recharge', 'urban', 'runoff', 'soil'], text: 'Impervious concrete blocks up to 86% of rainfall from soaking into soil. Carving recharge channels, permeable pavements, and rooftop recharge pits lets monsoon rain replenish the aquifer.' },
+      { title: 'Safe Artificial Recharge & Bio-Filters', source: 'CGWB Water Quality Guidance', keys: ['filter', 'bio', 'pollution', 'toxic', 'plume', 'factory', 'clean'], text: 'Never channel untreated industrial or polluted water straight into an aquifer. Multi-layer sand, gravel, and activated charcoal bio-filters strip sediments and contaminants first.' },
+      { title: 'Coastal Saltwater Intrusion', source: 'Coastal Hydrogeology', keys: ['saltwater', 'coastal', 'saline', 'sea', 'intrusion', 'neel'], text: 'Excessive coastal pumping lowers freshwater pressure, allowing denser seawater to creep inland. Freshwater recharge barriers rebuild hydraulic head and push the salt line back.' },
+      { title: 'India Groundwater Statistics (2025)', source: 'CGWB / PIB (2025)', keys: ['india', 'cgwb', '2025', 'statistics', 'extraction', 'bcm'], text: 'India\'s 2025 Dynamic Ground Water Resources Assessment reports 448.52 BCM annual recharge, 407.75 BCM extractable resource, 247.22 BCM extraction (60.63% stage), and 730 over-exploited units out of 6,762.' }
+    ];
+
+    function askDrJal(q) {
+      if (!q.trim()) return;
+      const log = document.getElementById('chat-log');
+      const uDiv = document.createElement('div');
+      uDiv.className = 'ml-auto max-w-[82%] bg-sky-600/30 border border-sky-400/30 rounded-2xl px-4 py-2 text-white';
+      uDiv.textContent = q;
+      log.appendChild(uDiv);
+
+      const words = q.toLowerCase().split(/\W+/);
+      let best = RAG_DOCS[3];
+      let bestScore = -1;
+      for (const d of RAG_DOCS) {
+        const sc = d.keys.filter((k) => words.some((w) => w.includes(k))).length;
+        if (sc > bestScore) { bestScore = sc; best = d; }
+      }
+
+      const aDiv = document.createElement('div');
+      aDiv.className = 'mr-auto max-w-[88%] bg-slate-900/90 border border-teal-400/25 rounded-2xl px-4 py-2.5 text-slate-200';
+      aDiv.innerHTML = `<div class="text-[10px] font-bold text-teal-300 uppercase mb-1">Dr. Jal • Source: ${best.title} (${best.source})</div><div>${best.text}</div>`;
+      log.appendChild(aDiv);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function getCertSvg() {
+      const name = (document.getElementById('cert-student').value || 'Groundwater Guardian').replace(/[<>&"']/g, '');
+      const totalStars = game.bestStars.reduce((a, b) => a + b, 0);
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" class="w-full h-auto block">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#042f2e"/><stop offset="100%" stop-color="#0c4a6e"/></linearGradient></defs>
+        <rect width="800" height="420" rx="16" fill="url(#g)"/>
+        <rect x="18" y="18" width="764" height="384" rx="12" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="400" y="76" text-anchor="middle" fill="#5eead4" font-family="Inter, sans-serif" font-size="14" font-weight="800" letter-spacing="3">DROP BY DROP • AQUAQUEST</text>
+        <text x="400" y="135" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="30" font-weight="800">Certificate of Groundwater Stewardship</text>
+        <text x="400" y="192" text-anchor="middle" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="16">Awarded to</text>
+        <text x="400" y="248" text-anchor="middle" fill="#38bdf8" font-family="Inter, sans-serif" font-size="38" font-weight="800">${name}</text>
+        <text x="400" y="308" text-anchor="middle" fill="#fde047" font-family="Inter, sans-serif" font-size="18" font-weight="700">Golden Dewdrop Stars Earned: ${totalStars} / 15</text>
+        <text x="400" y="366" text-anchor="middle" fill="#94a3b8" font-family="Inter, sans-serif" font-size="12">Educational Game for Groundwater Conservation • INT222 Platform</text>
+      </svg>`;
+    }
+
+    function renderCertificate() {
+      document.getElementById('svg-wrap').innerHTML = getCertSvg();
+    }
+
+    function resizeStage() {
+      const box = document.getElementById('stage-container').getBoundingClientRect();
+      canvas.width = Math.max(320, Math.floor(box.width));
+      canvas.height = Math.max(320, Math.floor(box.height));
+    }
+
+    window.onload = () => {
+      // Tabs
+      ['game', 'lab', 'mentor', 'impact'].forEach((t) => {
+        document.getElementById(`tab-${t}`).addEventListener('click', () => {
+          ['game', 'lab', 'mentor', 'impact'].forEach((x) => {
+            document.getElementById(`view-${x}`).classList.toggle('hidden', x !== t);
+            const btn = document.getElementById(`tab-${x}`);
+            btn.className = x === t
+              ? 'tab-btn nav-active px-3 py-1.5 rounded-lg text-xs sm:text-sm transition'
+              : 'tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800/70 transition';
+          });
+          if (t === 'game') resizeStage();
+          if (t === 'impact') renderCertificate();
+        });
+      });
+
+      // Audio toggle
+      document.getElementById('btn-mute').addEventListener('click', (e) => {
+        soundOn = !soundOn;
+        e.target.textContent = `Audio: ${soundOn ? 'ON' : 'OFF'}`;
+      });
+
+      // Tools
+      document.getElementById('tool-carve').addEventListener('click', () => {
+        game.tool = 'carve';
+        document.getElementById('tool-carve').className = 'tool-btn tool-active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold border border-teal-400/40 transition flex items-center gap-1.5';
+        document.getElementById('tool-clay').className = 'tool-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900/90 text-amber-200 border border-amber-500/30 hover:bg-slate-800 transition flex items-center gap-1.5';
+      });
+      document.getElementById('tool-clay').addEventListener('click', () => {
+        game.tool = 'clay';
+        document.getElementById('tool-clay').className = 'tool-btn tool-active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold border border-teal-400/40 transition flex items-center gap-1.5';
+        document.getElementById('tool-carve').className = 'tool-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900/90 text-teal-200 border border-teal-500/30 hover:bg-slate-800 transition flex items-center gap-1.5';
+      });
+
+      // Rain & Reset
+      document.getElementById('btn-rain').addEventListener('click', () => {
+        game.raining = !game.raining;
+        document.getElementById('btn-rain-label').textContent = game.raining ? 'Pause Monsoon' : 'Pour Monsoon';
+        document.getElementById('hint-overlay').style.opacity = '0';
+        tone(game.raining ? 587 : 392, 0.12, 'sine', 0.05);
+      });
+      document.getElementById('btn-reset').addEventListener('click', () => initLevel(game.levelIdx));
+      document.getElementById('btn-replay-lvl').addEventListener('click', () => initLevel(game.levelIdx));
+      document.getElementById('btn-next-lvl').addEventListener('click', () => {
+        initLevel((game.levelIdx + 1) % LEVELS.length);
+      });
+
+      // Pointer / Touch Carving
+      canvas.addEventListener('pointerdown', (e) => {
+        game.pointerDown = true;
+        game.lastPointer = null;
+        canvas.setPointerCapture(e.pointerId);
+        applyToolAt(e.clientX, e.clientY);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!game.pointerDown) return;
+        applyToolAt(e.clientX, e.clientY);
+      });
+      canvas.addEventListener('pointerup', () => {
+        game.pointerDown = false;
+        game.lastPointer = null;
+      });
+      canvas.addEventListener('pointercancel', () => {
+        game.pointerDown = false;
+        game.lastPointer = null;
+      });
+
+      // Hydro-Lab
+      ['lab-rain', 'lab-area', 'lab-coeff'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', updateLab);
+      });
+      updateLab();
+
+      // Dr. Jal AI
+      askDrJal('Why does concrete block recharge?');
+      document.getElementById('chat-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('chat-input');
+        askDrJal(inp.value);
+        inp.value = '';
+      });
+      document.querySelectorAll('.q-chip').forEach((c) => {
+        c.addEventListener('click', () => askDrJal(c.textContent));
+      });
+
+      // Certificate
+      document.getElementById('cert-student').addEventListener('input', renderCertificate);
+      document.getElementById('btn-dl-svg').addEventListener('click', () => {
+        const blob = new Blob([getCertSvg()], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'drop-by-drop-stewardship-certificate.svg';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+      renderCertificate();
+
+      resizeStage();
+      window.addEventListener('resize', resizeStage);
+      initLevel(0);
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>

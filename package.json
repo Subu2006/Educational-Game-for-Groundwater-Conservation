@@ -9,6 +9,8 @@
     "dev:client": "npm --prefix client run dev",
     "start": "node server/server.js",
     "build": "npm --prefix client run build",
+    "build:deploy": "npm install && npm --prefix server install && npm --prefix client install && npm --prefix server run prisma:generate && npm --prefix client run build",
+    "start:deploy": "npm --prefix server run prisma:push -- --accept-data-loss && node server/scripts/ensureSeed.js && node server/server.js",
     "test": "npm --prefix server run test",
     "seed": "npm --prefix server run seed",
     "install:all": "npm install && npm --prefix server install && npm --prefix client install"
@@ -33,3 +35,4 @@
     "concurrently": "^8.2.2"
   }
 }
+

@@ -48,6 +48,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    api.post('/auth/logout', {}).catch(() => {});
     localStorage.removeItem('aquaflow_token');
     setToken(null);
     setUser(null);
@@ -87,3 +88,4 @@ export function useAuth() {
   }
   return context;
 }
+

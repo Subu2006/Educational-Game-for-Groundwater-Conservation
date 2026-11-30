@@ -1,7 +1,7 @@
 // server/models/mongoose/ScenarioDocument.js
-// Unit IV: Mongoose Document for Custom Groundwater Scenarios
+// Unit IV: Mongoose Document CRUD for Custom & Teacher-Generated Groundwater Scenarios
 const mongoose = require('mongoose');
-const { isMongoConnected, inMemoryStore } = require('../../config/mongo');
+const { isMongoConnected, inMemoryStore, persistFallbackToDisk } = require('../../config/mongo');
 
 const ScenarioDocumentSchema = new mongoose.Schema(
   {
@@ -9,7 +9,7 @@ const ScenarioDocumentSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Scenario title is required'],
       trim: true,
-      maxlength: 120
+      maxlength: 140
     },
     slug: {
       type: String,
@@ -39,15 +39,34 @@ const ScenarioDocumentSchema = new mongoose.Schema(
       min: 1.0,
       max: 120.0
     },
+    initialTds: {
+      type: Number,
+      default: 450,
+      min: 100,
+      max: 5000
+    },
+    initialBudget: {
+      type: Number,
+      default: 60000
+    },
     specificYield: {
       type: Number,
-      default: 0.12, // Porosity available for yield (0.05 to 0.30)
+      default: 0.12,
       min: 0.01,
       max: 0.4
     },
     targetTurns: {
       type: Number,
       default: 12
+    },
+    status: {
+      type: String,
+      enum: ['PUBLISHED', 'DRAFT', 'ARCHIVED'],
+      default: 'PUBLISHED'
+    },
+    version: {
+      type: Number,
+      default: 1
     },
     narrative: {
       background: { type: String, required: true },
@@ -58,7 +77,7 @@ const ScenarioDocumentSchema = new mongoose.Schema(
       {
         turn: { type: Number, required: true },
         name: { type: String, required: true },
-        rainfallModifier: { type: Number, default: 1.0 }, // 0.5 = 50% drought, 1.4 = heavy monsoon
+        rainfallModifier: { type: Number, default: 1.0 },
         description: { type: String, required: true }
       }
     ],
@@ -82,12 +101,15 @@ class ScenarioDocRepository {
       return await MongooseScenarioModel.create(data);
     }
     const doc = {
-      _id: 'scen_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+      _id: 'scen_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+      status: 'PUBLISHED',
+      version: 1,
       ...data,
       createdAt: new Date(),
       updatedAt: new Date()
     };
     inMemoryStore.scenarios.push(doc);
+    persistFallbackToDisk();
     return doc;
   }
 
@@ -102,12 +124,14 @@ class ScenarioDocRepository {
           .lean(),
         MongooseScenarioModel.countDocuments(query)
       ]);
-      return { items, total, page, pages: Math.ceil(total / limit) };
+      return { items, total, page, pages: Math.ceil(total / limit) || 1 };
     }
 
     let filtered = [...inMemoryStore.scenarios];
     if (query.creatorId) filtered = filtered.filter((s) => s.creatorId === query.creatorId);
     if (query.regionType) filtered = filtered.filter((s) => s.regionType === query.regionType);
+    if (query.status) filtered = filtered.filter((s) => s.status === query.status);
+    filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     const total = filtered.length;
     const start = (page - 1) * limit;
     const items = filtered.slice(start, start + limit);
@@ -116,9 +140,45 @@ class ScenarioDocRepository {
 
   static async findById(id) {
     if (isMongoConnected()) {
-      return await MongooseScenarioModel.findById(id).lean();
+      const bySlug = await MongooseScenarioModel.findOne({ slug: id }).lean();
+      if (bySlug) return bySlug;
+      if (mongoose.Types.ObjectId.isValid(id)) {
+        return await MongooseScenarioModel.findById(id).lean();
+      }
+      return null;
     }
     return inMemoryStore.scenarios.find((s) => s._id === id || s.slug === id) || null;
+  }
+
+  static async updateById(id, updates) {
+    if (isMongoConnected()) {
+      return await MongooseScenarioModel.findByIdAndUpdate(
+        id,
+        { ...updates, $inc: { version: 1 } },
+        { new: true, runValidators: true }
+      ).lean();
+    }
+    const idx = inMemoryStore.scenarios.findIndex((s) => s._id === id || s.slug === id);
+    if (idx === -1) return null;
+    inMemoryStore.scenarios[idx] = {
+      ...inMemoryStore.scenarios[idx],
+      ...updates,
+      version: (inMemoryStore.scenarios[idx].version || 1) + 1,
+      updatedAt: new Date()
+    };
+    persistFallbackToDisk();
+    return inMemoryStore.scenarios[idx];
+  }
+
+  static async deleteById(id) {
+    if (isMongoConnected()) {
+      return await MongooseScenarioModel.findByIdAndDelete(id).lean();
+    }
+    const idx = inMemoryStore.scenarios.findIndex((s) => s._id === id || s.slug === id);
+    if (idx === -1) return null;
+    const [removed] = inMemoryStore.scenarios.splice(idx, 1);
+    persistFallbackToDisk();
+    return removed;
   }
 }
 

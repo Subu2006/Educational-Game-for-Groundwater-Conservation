@@ -1,0 +1,20 @@
+# Render Blueprint Configuration (1-Click Full-Stack Deployment)
+services:
+  - type: web
+    name: aquaquest-groundwater-conservation
+    runtime: node
+    plan: free
+    buildCommand: npm run build:deploy
+    startCommand: npm run start:deploy
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        value: file:./dev.db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: SESSION_SECRET
+        generateValue: true

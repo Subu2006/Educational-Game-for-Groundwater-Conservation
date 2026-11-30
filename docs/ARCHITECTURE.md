@@ -111,7 +111,11 @@ sequenceDiagram
 
 ```mermaid
 erDiagram
+    USER ||--|| USER_PROFILE : configures
     USER ||--o{ GAME_SESSION : plays
+    GAME_SESSION ||--o{ SIMULATION_TURN : logs
+    USER ||--o{ DROP_BY_DROP_PROGRESS : clears
+    USER ||--o{ SANCTUARY_RUN : records
     USER ||--o{ QUIZ_ATTEMPT : submits
     USER ||--o{ USER_ACHIEVEMENT : unlocks
     USER ||--o{ CLASSROOM_STUDENT : enrolls
@@ -263,3 +267,14 @@ erDiagram
 ### 2. `WaterAudit` Document
 - **Purpose:** Community and school water balance sheets based on BIS 1172 standards.
 - **Virtuals:** `annualRwhPotentialLiters`, `rwhSelfSufficiencyPercentage`.
+
+---
+
+## 6. Security, Gamification Auditability & 3D Watershed Extensions (JalRakshak Integration)
+
+- **Refresh Token Rotation & Replay Detection (`RefreshToken`):** Issued refresh tokens are SHA-256 hashed in DB (`POST /api/v1/auth/login`, `/register`, `/refresh`) via HTTP-only cookies. Reusing an already-revoked token revokes the entire user token family (`401`).
+- **Immutable XP Audit Ledger (`XPTransaction`):** Every XP grant (`QUIZ`, `DROP_BY_DROP`, `SANCTUARY`, `CARD`, `DETECTIVE`, `PLEDGE`, `ASSESSMENT`, `CHALLENGE`) records an append-only ledger entry with idempotent `(userId, sourceType, sourceId)` guarantees where repeatable prevention is required.
+- **Server-Verified Challenges (`Challenge`, `ChallengeParticipation`):** Active Daily/Weekly challenges validate genuine gameplay milestones (`GameSession` policy enactments, `SanctuaryRun` waves, or `DropByDropProgress` clearances) inside Prisma `$transaction` blocks before granting rewards.
+- **Volumetric Water Balance & 3D Watershed Twin (`/village-3d`, `/api/v1/simulation/water-balance`):** Real-time mass-conservation rainfall partitioning, crop-specific draft (`Sugarcane` 18k m³/ha vs `Millets` 1.8k m³/ha), Flood/Sprinkler/Drip efficiencies, 5-Pillar Sustainability score, Three.js WebGL interactive village + X-ray aquifer explorer, and printable A4 HTML session audit reports (`/api/v1/export/sessions/:sessionId/report.html`).
+
+

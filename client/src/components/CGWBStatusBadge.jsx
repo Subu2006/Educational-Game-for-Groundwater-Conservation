@@ -39,3 +39,4 @@ export default function CGWBStatusBadge({ stageOfExtraction = 80 }) {
     </div>
   );
 }
+

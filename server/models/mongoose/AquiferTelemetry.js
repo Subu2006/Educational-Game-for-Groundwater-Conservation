@@ -1,7 +1,7 @@
 // server/models/mongoose/AquiferTelemetry.js
-// Unit IV: Mongoose Schema, Model, Validation, and Methods
+// Unit IV: Mongoose Schema, Model, Validation, Virtuals, and Persistent Fallback
 const mongoose = require('mongoose');
-const { isMongoConnected, inMemoryStore } = require('../../config/mongo');
+const { isMongoConnected, inMemoryStore, persistFallbackToDisk } = require('../../config/mongo');
 
 const AquiferTelemetrySchema = new mongoose.Schema(
   {
@@ -47,6 +47,10 @@ const AquiferTelemetrySchema = new mongoose.Schema(
       type: Number,
       default: 18.5
     },
+    saltwaterWedgeKm: {
+      type: Number,
+      default: 0
+    },
     extractionBreakdown: {
       agriculture: { type: Number, default: 0 },
       domestic: { type: Number, default: 0 },
@@ -69,14 +73,13 @@ const AquiferTelemetrySchema = new mongoose.Schema(
   }
 );
 
-// Virtual: Stage of Groundwater Stress Level
 AquiferTelemetrySchema.virtual('stressCategory').get(function () {
   const totalExt = (this.extractionBreakdown?.agriculture || 0) +
-                   (this.extractionBreakdown?.domestic || 0) +
-                   (this.extractionBreakdown?.industrial || 0);
+    (this.extractionBreakdown?.domestic || 0) +
+    (this.extractionBreakdown?.industrial || 0);
   const totalRch = (this.rechargeBreakdown?.naturalInfiltration || 0) +
-                   (this.rechargeBreakdown?.rainwaterHarvesting || 0) +
-                   (this.rechargeBreakdown?.checkDams || 0);
+    (this.rechargeBreakdown?.rainwaterHarvesting || 0) +
+    (this.rechargeBreakdown?.checkDams || 0);
   if (totalRch <= 0) return 'OVER_EXPLOITED';
   const ratio = (totalExt / totalRch) * 100;
   if (ratio < 70) return 'SAFE';
@@ -85,7 +88,6 @@ AquiferTelemetrySchema.virtual('stressCategory').get(function () {
   return 'OVER_EXPLOITED';
 });
 
-// Compile Mongoose Model
 let MongooseTelemetryModel;
 try {
   MongooseTelemetryModel = mongoose.model('AquiferTelemetry', AquiferTelemetrySchema);
@@ -93,19 +95,35 @@ try {
   MongooseTelemetryModel = mongoose.model('AquiferTelemetry');
 }
 
-// Unified Data Access Layer (Works whether live MongoDB or Memory Store is active)
+function computeStressCategory(doc) {
+  const totalExt = (doc.extractionBreakdown?.agriculture || 0) +
+    (doc.extractionBreakdown?.domestic || 0) +
+    (doc.extractionBreakdown?.industrial || 0);
+  const totalRch = (doc.rechargeBreakdown?.naturalInfiltration || 0) +
+    (doc.rechargeBreakdown?.rainwaterHarvesting || 0) +
+    (doc.rechargeBreakdown?.checkDams || 0);
+  if (totalRch <= 0) return 'OVER_EXPLOITED';
+  const ratio = (totalExt / totalRch) * 100;
+  if (ratio < 70) return 'SAFE';
+  if (ratio <= 90) return 'SEMI_CRITICAL';
+  if (ratio <= 100) return 'CRITICAL';
+  return 'OVER_EXPLOITED';
+}
+
 class TelemetryRepository {
   static async create(data) {
     if (isMongoConnected()) {
       return await MongooseTelemetryModel.create(data);
     }
     const doc = {
-      _id: 'tel_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+      _id: 'tel_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
       ...data,
+      stressCategory: computeStressCategory(data),
       createdAt: new Date(),
       updatedAt: new Date()
     };
     inMemoryStore.telemetries.push(doc);
+    persistFallbackToDisk();
     return doc;
   }
 
@@ -120,7 +138,7 @@ class TelemetryRepository {
           .lean(),
         MongooseTelemetryModel.countDocuments({ sessionId })
       ]);
-      return { items, total, page, pages: Math.ceil(total / limit) };
+      return { items, total, page, pages: Math.ceil(total / limit) || 1 };
     }
 
     const filtered = inMemoryStore.telemetries

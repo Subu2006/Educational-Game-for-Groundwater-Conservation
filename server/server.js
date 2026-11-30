@@ -1,64 +1,135 @@
 // server/server.js
-// AquaFlow Groundwater Educational Platform - Main Server Entrypoint
+// AquaQuest / AquaFlow Groundwater Educational Platform - Main Server Entrypoint
 // Aligned with AWD INT222 Syllabus (Units I, II, III, IV, V, VI)
 require('dotenv').config();
 const http = require('http');
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const cookieParser = require('cookie-parser');
+const session = require('express-session');
+const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
 
 const { connectMongoDB } = require('./config/mongo');
 const { initializeSocketIO } = require('./services/socketService');
+const { attachRawWebSocketServer } = require('./services/rawWsService');
+const gameEvents = require('./services/gameEventManager');
 const apiV1Routes = require('./routes/api/v1');
-const { errorHandler } = require('./middleware/errorHandler');
+const apiV2Routes = require('./routes/api/v2');
+const { AppError, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
 const server = http.createServer(app);
 
-// Unit III: Socket.IO Real-Time Server
+const allowedConfiguredOrigins = new Set(
+  [
+    ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',').map((u) => u.trim().replace(/\/+$/, '')) : []),
+    process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace(/\/+$/, '') : null,
+    process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : null,
+    'http://localhost:5173',
+    'http://localhost:5000'
+  ].filter(Boolean)
+);
+
+function buildCorsDelegate(req, callback) {
+  const origin = req.header('Origin');
+  const host = req.header('Host');
+  if (!origin) {
+    return callback(null, { origin: true, credentials: true });
+  }
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const originHost = cleanOrigin.replace(/^https?:\/\//, '');
+  if (allowedConfiguredOrigins.has(cleanOrigin) || (host && originHost === host)) {
+    return callback(null, { origin: true, credentials: true });
+  }
+  return callback(null, { origin: false, credentials: true });
+}
+
+// Unit III: Socket.IO Real-Time Server + Raw WebSocket Server (/ws/telemetry)
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    origin: (origin, callback) => {
+      if (!origin || allowedConfiguredOrigins.has(origin.replace(/\/+$/, '')) || process.env.NODE_ENV === 'production') {
+        return callback(null, true);
+      }
+      return callback(new Error('CORS origin not allowed'));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true
   }
 });
 initializeSocketIO(io);
+gameEvents.attachSocketIO(io);
+const wss = attachRawWebSocketServer(server);
 
-// Make io accessible in requests if needed
 app.set('io', io);
+app.set('wss', wss);
 
-// Unit III: Security & Middleware Stack
+// Unit III: Security, Cookies, Sessions & Middleware Stack
 app.use(
   helmet({
-    contentSecurityPolicy: false, // Permit local simulation canvas and assets
+    contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false
   })
 );
 
-app.use(
-  cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
-    credentials: true
-  })
-);
+app.use(cors(buildCorsDelegate));
 
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
 }
 
+app.use(cookieParser());
+app.use(
+  session({
+    name: 'aquaflow_sid',
+    secret: process.env.SESSION_SECRET || process.env.JWT_SECRET || 'aquaflow_session_secret_2026',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 24 * 60 * 60 * 1000
+    }
+  })
+);
+
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
-// Unit II: Modular API Routes & API Versioning
+// Rate limiter for API protection (lenient in test mode)
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 5000 : 500,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+app.use('/api', apiLimiter);
+
+// Unit III: app.all() custom middleware adding response metadata & tracing headers across all HTTP verbs
+app.all('/api/*', (req, res, next) => {
+  res.setHeader('X-Powered-By', 'AquaQuest-Hydro-Engine');
+  res.setHeader('X-API-Platform', 'INT222-Advanced-Web');
+  next();
+});
+
+// Unit II & VI: Modular API Routes & API Versioning (/api/v1 & /api/v2)
 app.use('/api/v1', apiV1Routes);
+app.use('/api/v2', apiV2Routes);
+
+// Standalone HTML5 builds exposed directly (even without clientDist)
+const standaloneDir = path.resolve(__dirname, '../standalone');
+if (fs.existsSync(standaloneDir)) {
+  app.use('/standalone', express.static(standaloneDir));
+}
 
 // Production Static Serving for Single-Port Deployment
-const path = require('path');
 const clientDist = path.resolve(__dirname, '../client/dist');
-const fs = require('fs');
 
 if (fs.existsSync(clientDist)) {
   app.use(express.static(clientDist));
@@ -69,41 +140,43 @@ if (fs.existsSync(clientDist)) {
     res.sendFile(path.join(clientDist, 'index.html'));
   });
 } else {
-  // Root greeting & status when client is not built
   app.get('/', (req, res) => {
     res.status(200).json({
-      message: 'Welcome to AquaFlow Groundwater Conservation & Management Educational API',
-      version: '1.0.0',
+      message: 'Welcome to AquaQuest / AquaFlow Groundwater Conservation Educational API',
+      version: '2.0.0',
       documentation: '/api/v1/health',
+      v2Endpoint: '/api/v2/health',
       academicCourse: 'Advanced Web Development (INT222)',
       status: 'OPERATIONAL'
     });
   });
 }
 
+// Explicit JSON 404 for unknown API routes (never leak HTML or silent hangs)
+app.use('/api/*', (req, res, next) => {
+  next(new AppError(`API endpoint not found: ${req.method} ${req.originalUrl}`, 404));
+});
+
 // Centralized Error Handling Middleware (AWD Unit II)
 app.use(errorHandler);
 
-// Server Startup Function
 const PORT = process.env.PORT || 5000;
 
 async function startServer() {
-  // Connect to Document Store / MongoDB (AWD Unit IV)
   await connectMongoDB();
 
   if (process.env.NODE_ENV !== 'test') {
     server.listen(PORT, () => {
       console.log(`=======================================================`);
-      console.log(`🌊 AquaFlow Groundwater Server is Live on Port ${PORT}`);
+      console.log(`🌊 AquaQuest / AquaFlow Server Live on Port ${PORT}`);
       console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
-      console.log(`🔌 Socket.IO: Real-Time Classroom Service Initialized`);
+      console.log(`🔌 Socket.IO & Raw WebSocket (/ws/telemetry) Ready`);
       console.log(`📡 REST API: http://localhost:${PORT}/api/v1/health`);
       console.log(`=======================================================`);
     });
   }
 }
 
-// Graceful Shutdown Handler
 function handleGracefulShutdown(signal) {
   console.log(`[Server] Received ${signal}. Closing HTTP and Socket connections cleanly...`);
   server.close(() => {
@@ -119,4 +192,4 @@ if (require.main === module) {
   startServer();
 }
 
-module.exports = { app, server, io };
+module.exports = { app, server, io, wss };

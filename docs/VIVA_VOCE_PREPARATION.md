@@ -160,3 +160,4 @@ $$\text{SOE (\%)} = \left(\frac{\text{Annual Groundwater Draft}}{\text{Annual Ex
 
 ### Q28. How does Drip Irrigation save water compared to Flood Irrigation?
 **Answer:** Conventional flood irrigation wets the entire soil surface, losing over 50% of pumped groundwater to surface evaporation, deep percolation below root depth, and runoff. Precision drip irrigation uses drippers that deliver water directly to the plant root zone at low pressure, operating at 90%+ water application efficiency and reducing agricultural water consumption by up to 55%.
+

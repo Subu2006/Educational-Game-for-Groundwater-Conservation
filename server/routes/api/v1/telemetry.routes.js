@@ -11,3 +11,4 @@ router.post('/audits', authenticateJWT, createAuditValidator, TelemetryControlle
 router.get('/audits/my', authenticateJWT, TelemetryController.getMyWaterAudits);
 
 module.exports = router;
+

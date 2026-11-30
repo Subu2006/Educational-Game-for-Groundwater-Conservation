@@ -1,5 +1,5 @@
 // server/controllers/quizController.js
-// Unit II & V: Quizzes and Knowledge Assessment Controller
+// Unit II & V: Quizzes, Grading, and Teacher-Published AI Quiz Creation
 const prisma = require('../config/prisma');
 const gameEvents = require('../services/gameEventManager');
 const { AppError } = require('../middleware/errorHandler');
@@ -8,7 +8,6 @@ class QuizController {
   static async getQuizzes(req, res, next) {
     try {
       const { topic, difficulty } = req.query;
-
       const where = {
         ...(topic && { topic }),
         ...(difficulty && { difficulty })
@@ -18,7 +17,8 @@ class QuizController {
         where,
         include: {
           _count: { select: { questions: true } }
-        }
+        },
+        orderBy: { createdAt: 'asc' }
       });
 
       res.status(200).json({
@@ -34,7 +34,6 @@ class QuizController {
   static async getQuizById(req, res, next) {
     try {
       const { id } = req.params;
-
       const quiz = await prisma.quiz.findUnique({
         where: { id },
         include: {
@@ -44,17 +43,13 @@ class QuizController {
               question: true,
               options: true,
               xpReward: true
-              // correctOptionIndex and explanation are kept hidden until submission!
             }
           }
         }
       });
 
-      if (!quiz) {
-        throw new AppError('Quiz not found.', 404);
-      }
+      if (!quiz) throw new AppError('Quiz not found.', 404);
 
-      // Parse JSON stringified options for frontend convenience
       const formattedQuestions = quiz.questions.map((q) => ({
         ...q,
         options: JSON.parse(q.options)
@@ -72,6 +67,56 @@ class QuizController {
     }
   }
 
+  static async createQuiz(req, res, next) {
+    try {
+      const { title, topic = 'RECHARGE', difficulty = 'INTERMEDIATE', description, questions = [] } = req.body;
+      if (!title || !Array.isArray(questions) || questions.length === 0) {
+        throw new AppError('Quiz title and at least one question are required.', 400);
+      }
+
+      const created = await prisma.$transaction(async (tx) => {
+        const quizRow = await tx.quiz.create({
+          data: {
+            title,
+            topic,
+            difficulty,
+            description: description || `Faculty-curated assessment on ${topic}`,
+            questions: {
+              create: questions.map((q) => ({
+                question: q.question,
+                options: JSON.stringify(q.options),
+                correctOptionIndex: Number(q.correctOptionIndex) || 0,
+                explanation: q.explanation || 'Grounded in groundwater conservation science.',
+                practicalTip: q.practicalTip || 'Apply this principle in the AquaQuest Simulator.',
+                xpReward: Number(q.xpReward) || 25
+              }))
+            }
+          },
+          include: { _count: { select: { questions: true } } }
+        });
+
+        await tx.auditLog.create({
+          data: {
+            userId: req.user.id,
+            action: 'QUIZ_PUBLISHED',
+            details: JSON.stringify({ quizId: quizRow.id, title: quizRow.title, topic }),
+            ipAddress: req.ip
+          }
+        });
+
+        return quizRow;
+      });
+
+      res.status(201).json({
+        success: true,
+        message: 'Quiz published successfully to Quiz Arena!',
+        quiz: created
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async submitQuiz(req, res, next) {
     try {
       const { quizId, answers = [] } = req.body;
@@ -82,9 +127,7 @@ class QuizController {
         include: { questions: true }
       });
 
-      if (!quiz) {
-        throw new AppError('Quiz not found.', 404);
-      }
+      if (!quiz) throw new AppError('Quiz not found.', 404);
 
       let score = 0;
       let totalXpEarned = 0;
@@ -111,33 +154,64 @@ class QuizController {
       });
 
       const totalQuestions = quiz.questions.length;
-      const percentage = Math.round((score / totalQuestions) * 100);
+      const percentage = Math.round((score / Math.max(1, totalQuestions)) * 100);
       const passed = percentage >= 70;
 
-      // Persist attempt in Prisma
-      const attempt = await prisma.quizAttempt.create({
-        data: {
-          userId,
-          quizId,
-          score,
-          totalQuestions,
-          passed,
-          answers: JSON.stringify(answers)
-        }
-      });
+      const attempt = await prisma.$transaction(async (tx) => {
+        const alreadyPassed = await tx.quizAttempt.findFirst({
+          where: { userId, quizId, passed: true }
+        });
 
-      // Award XP and increment conservation score
-      if (totalXpEarned > 0) {
-        await prisma.user.update({
-          where: { id: userId },
+        const createdAttempt = await tx.quizAttempt.create({
           data: {
-            totalXp: { increment: totalXpEarned },
-            waterConservationScore: { increment: passed ? 5 : 2 }
+            userId,
+            quizId,
+            score,
+            totalQuestions,
+            passed,
+            answers: JSON.stringify(answers)
           }
         });
-      }
 
-      // Check if user earned the Quiz Master achievement
+        // Award full XP on first pass; practice XP thereafter to prevent unlimited farming
+        const netXpAward = alreadyPassed ? Math.min(20, Math.round(totalXpEarned * 0.25)) : totalXpEarned;
+        if (netXpAward > 0) {
+          const updatedUser = await tx.user.update({
+            where: { id: userId },
+            data: {
+              totalXp: { increment: netXpAward },
+              waterConservationScore: { increment: alreadyPassed ? 0 : passed ? 4 : 1 },
+              guardianCoins: { increment: alreadyPassed ? 5 : passed ? 25 : 5 }
+            }
+          });
+          const newLevel = Math.max(1, Math.floor(updatedUser.totalXp / 200) + 1);
+          if (newLevel !== updatedUser.level) {
+            await tx.user.update({ where: { id: userId }, data: { level: newLevel } });
+          }
+
+          await tx.xPTransaction.create({
+            data: {
+              userId,
+              amount: netXpAward,
+              reason: `Quiz "${quiz.title}" (${percentage}%)`,
+              sourceType: alreadyPassed ? 'QUIZ_PRACTICE' : 'QUIZ',
+              sourceId: createdAttempt.id
+            }
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            userId,
+            action: 'QUIZ_SUBMITTED',
+            details: JSON.stringify({ quizId, score, totalQuestions, passed, netXpAward }),
+            ipAddress: req.ip
+          }
+        });
+
+        return { createdAttempt, netXpAward };
+      });
+
       if (percentage === 100) {
         gameEvents.emit('ACHIEVEMENT_UNLOCKED', {
           userId,
@@ -152,7 +226,8 @@ class QuizController {
         percentage,
         passed,
         totalXpEarned,
-        attemptId: attempt.id,
+        netXpAward: attempt.netXpAward,
+        attemptId: attempt.createdAttempt.id,
         reviewDetails
       });
     } catch (err) {

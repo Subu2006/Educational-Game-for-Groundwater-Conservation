@@ -244,7 +244,7 @@ export default function QuizArena({ onOpenAuth }) {
                 {quizResult.passed ? 'PASSED (Certification Level)' : 'RETRY RECOMMENDED'}
               </span>
               <span className="text-xs font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 px-3 py-1 rounded-full">
-                +{quizResult.totalXpEarned} XP Earned
+                +{quizResult.netXpAward ?? quizResult.totalXpEarned} XP Earned
               </span>
             </div>
           </div>
@@ -305,3 +305,4 @@ export default function QuizArena({ onOpenAuth }) {
     </div>
   );
 }
+

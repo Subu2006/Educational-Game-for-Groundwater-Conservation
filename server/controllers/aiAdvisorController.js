@@ -1,25 +1,58 @@
 // server/controllers/aiAdvisorController.js
-// Unit VI: AI Advisor Controller
+// Unit VI: AquaMentor AI RAG, Socratic Hints, Decision Explanation, & Teacher Quiz Drafts
 const AIAdvisorService = require('../services/aiAdvisorService');
 
 class AIAdvisorController {
   static async ask(req, res, next) {
     try {
-      const { question, context = {} } = req.body;
-
-      if (!question || typeof question !== 'string') {
+      const { question, context, mode = 'detailed' } = req.body;
+      if (!question || typeof question !== 'string' || question.trim().length < 2) {
         return res.status(400).json({
           success: false,
-          error: 'Question string is required'
+          error: 'Please enter a valid groundwater question.'
         });
       }
 
-      const response = await AIAdvisorService.askQuestion({ question, context });
+      const result = await AIAdvisorService.askQuestion({
+        question: question.trim(),
+        context: context || {},
+        mode: mode === 'socratic' ? 'socratic' : 'detailed'
+      });
 
       res.status(200).json({
         success: true,
-        ...response
+        ...result
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static getHint(req, res, next) {
+    try {
+      const { state = {}, hintLevel = 1 } = req.body;
+      const hint = AIAdvisorService.generateProgressiveHint({ state, hintLevel });
+      res.status(200).json({ success: true, ...hint });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static explainRun(req, res, next) {
+    try {
+      const { state = {} } = req.body;
+      const analysis = AIAdvisorService.explainSimulationStrategy(state);
+      res.status(200).json({ success: true, ...analysis });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async generateQuizDraft(req, res, next) {
+    try {
+      const { topic, difficulty, count } = req.body;
+      const result = await AIAdvisorService.generateQuizDraft({ topic, difficulty, count });
+      res.status(200).json(result);
     } catch (err) {
       next(err);
     }

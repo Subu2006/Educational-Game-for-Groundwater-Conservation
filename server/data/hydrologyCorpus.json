@@ -1,0 +1,128 @@
+[
+  {
+    "id": "doc-aquifer-basics",
+    "title": "Unconfined vs Confined Aquifers & The Phreatic Water Table",
+    "source": "CGWB Basic Hydrogeology Primer",
+    "category": "AQUIFERS",
+    "content": "An aquifer is a saturated permeable geological formation (alluvial sand, gravel, or fractured basalt) capable of storing and transmitting significant quantities of groundwater. An unconfined aquifer has no impermeable roof above it; its upper surface is the phreatic water table open to atmospheric pressure. A confined aquifer lies trapped between impermeable clay or granite aquitards under artesian pressure. The zone between ground surface and the water table is the aerated vadose zone."
+  },
+  {
+    "id": "doc-darcy-law",
+    "title": "Darcy's Law & Hydraulic Conductivity",
+    "source": "UNESCO IHP Groundwater Hydraulics",
+    "category": "AQUIFERS",
+    "content": "Darcy's Law governs subsurface laminar groundwater flow: Q = -K * A * (dh / dl), where Q is volumetric discharge (m3/day), K is hydraulic conductivity (m/day), A is cross-sectional area, and dh/dl is the hydraulic gradient. Coarse alluvial sand and gravel exhibit high K (15-80 m/day), whereas dense clay has K < 0.01 m/day. Specific Yield (Sy) measures the volume of water that drains by gravity from an unconfined aquifer per unit decline in water table."
+  },
+  {
+    "id": "doc-cone-of-depression",
+    "title": "Cone of Depression & Borewell Interference",
+    "source": "CGWB Technical Manual on Pumping",
+    "category": "AQUIFERS",
+    "content": "When a deep borewell pumps faster than surrounding strata can transmit water via Darcy's Law, the water table curves sharply downward around the well screen, forming an inverted Cone of Depression. Neighboring shallow dug wells situated within the radius of influence lose hydraulic head and run dry first, sparking competitive borewell deepening races."
+  },
+  {
+    "id": "doc-cgwb-2025",
+    "title": "India Dynamic Ground Water Resources Assessment (2025)",
+    "source": "CGWB / Ministry of Jal Shakti Report 2025",
+    "category": "GOVERNANCE",
+    "content": "According to India's Dynamic Ground Water Resources Assessment 2025, total Annual Groundwater Recharge is 448.52 BCM, Annual Extractable Groundwater Resource is 407.75 BCM, Annual Extraction is 247.22 BCM, and the national Stage of Groundwater Extraction (SOE) is 60.63%. However, 730 of 6,762 assessment units are Over-Exploited (>100% SOE). CGWB classifies units as Safe (<70%), Semi-Critical (70-90%), Critical (90-100%), and Over-Exploited (>100%)."
+  },
+  {
+    "id": "doc-rooftop-rwh",
+    "title": "Rooftop Rainwater Harvesting (RWH) Engineering & BIS 1172",
+    "source": "CPWD & CGWB Manual on Artificial Recharge",
+    "category": "RECHARGE",
+    "content": "Harvestable rainwater potential equals Catchment Area (m2) x Annual Rainfall (m) x Runoff Coefficient (0.85 concrete, 0.90 GI sheets, 0.75 tiles) x 1000 liters. Every rooftop RWH system requires a leaf-screen mesh, a First-Flush Diverter discarding the initial 1-2 mm of dusty runoff, and a multi-layer sand-gravel-charcoal filter chamber before channeling water into a recharge pit or shaft."
+  },
+  {
+    "id": "doc-check-dams",
+    "title": "Check Dams, Percolation Tanks & Recharge Shafts",
+    "source": "CGWB Master Plan for Artificial Recharge",
+    "category": "RECHARGE",
+    "content": "Check dams built in cascades across seasonal streams slow high-velocity runoff, increase wetted perimeter, and recharge shallow unconfined aquifers 2-3 km downstream. Percolation tanks submerge weathered hard-rock zones. Where an impermeable surface clay lens blocks vertical percolation, deep Recharge Shafts bypass the aquitard directly into depleted permeable layers—provided source water is silt-free and uncontaminated."
+  },
+  {
+    "id": "doc-recharge-contamination-warning",
+    "title": "Site Suitability & Contamination Risks in Artificial Recharge",
+    "source": "CGWB Artificial Recharge Safety Guidelines",
+    "category": "POLLUTION",
+    "content": "Artificial recharge is NOT automatically safe everywhere. Direct injection of untreated urban stormwater, industrial effluent, or agricultural pesticide runoff bypasses natural soil bio-filtration and rapidly contaminates deep aquifers for decades. Sites must be screened for soil permeability, pre-monsoon water table depth (>3 mbgl to prevent waterlogging), and source water turbidity and TDS."
+  },
+  {
+    "id": "doc-drip-microirrigation",
+    "title": "Micro-Irrigation (Drip & Sprinkler) Efficiency",
+    "source": "ICAR & Pradhan Mantri Krishi Sinchayee Yojana",
+    "category": "IRRIGATION",
+    "content": "Agriculture uses roughly 85% of extracted groundwater in India. Traditional flood furrow irrigation loses 50-55% of pumped water to surface evaporation, weed growth, and deep percolation beyond the root zone. Precision drip irrigation delivers water slowly right at plant roots, achieving 90-95% water application efficiency while boosting fertilizer uptake and crop yield by 15-25%."
+  },
+  {
+    "id": "doc-crop-footprint",
+    "title": "Crop Water Footprints: Paddy/Sugarcane vs Nutri-Millets",
+    "source": "UNESCO-IHE & ICAR Crop Water Studies",
+    "category": "IRRIGATION",
+    "content": "Flooded paddy rice requires 3,000 to 5,000 liters of water per kilogram of grain, and sugarcane consumes ~2,500 liters/kg. Growing water-intensive crops in semi-arid hard-rock blocks drives severe aquifer mining. Shifting acreage toward C4 climate-resilient nutri-millets (Ragi, Bajra, Jowar) and nitrogen-fixing pulses cuts irrigation demand to <800 liters/kg while improving farmer drought resilience."
+  },
+  {
+    "id": "doc-solar-pump-paradox",
+    "title": "Free Power / Solar Pump Paradox & Smart Grid Feed-in",
+    "source": "IWMI Energy-Groundwater Nexus Research",
+    "category": "IRRIGATION",
+    "content": "Subsidized flat-rate electricity or off-grid solar pumps have zero marginal pumping cost, encouraging farmers to run tube wells continuously and flood fields unnecessarily. Connecting solar agricultural pumps to smart net-meters with grid feed-in buyback tariffs (like PM-KUSUM Component-C) gives farmers guaranteed income for turning pumps OFF and selling surplus solar electricity!"
+  },
+  {
+    "id": "doc-geogenic-fluoride-arsenic",
+    "title": "Geogenic Fluoride & Arsenic Mobilization from Deep Over-Pumping",
+    "source": "WHO Drinking Water Guidelines & CGWB Hydrochemistry",
+    "category": "POLLUTION",
+    "content": "Dropping the water table below 30 mbgl forces borewells to draw ancient water from deep granitic fractures and anoxic clay lenses. Prolonged rock-water contact dissolves fluoride-bearing minerals (fluorite, apatite) causing dental and skeletal fluorosis above 1.5 mg/L, while redox shifts in alluvial deltas mobilize toxic arsenic above 10 ug/L."
+  },
+  {
+    "id": "doc-industrial-zld",
+    "title": "Industrial Point-Source Plumes & Zero Liquid Discharge (ZLD)",
+    "source": "CPCB Effluent Standards & Hydro-Remediation Guide",
+    "category": "POLLUTION",
+    "content": "Textile dyeing, leather tanneries, and electroplating corridors emit high-TDS brines, chromium, and synthetic dyes. Illegal injection into abandoned borewells creates persistent toxic plumes that migrate along the Darcy hydraulic gradient. Zero Liquid Discharge (ZLD) pairs reverse osmosis membranes with mechanical evaporators to recover >95% of process water for closed-loop industrial reuse."
+  },
+  {
+    "id": "doc-coastal-ghyben-herzberg",
+    "title": "Coastal Saltwater Intrusion & Ghyben-Herzberg Relation",
+    "source": "Hydrogeology Principles (Ghyben-Herzberg 1901)",
+    "category": "COASTAL",
+    "content": "In coastal aquifers, lighter fresh groundwater floats above denser seawater. By the Ghyben-Herzberg principle, z = 40 * h: for every 1 meter the freshwater table sits above sea level, freshwater extends 40 meters downward. Conversely, over-pumping that lowers the freshwater head by 1 meter causes the saltwater interface to rise 40 meters inland, turning irrigation wells permanently brackish (>1,500 mg/L TDS)."
+  },
+  {
+    "id": "doc-urban-sponge-city",
+    "title": "Urban Sponge Cities, Permeable Pavements & Non-Revenue Water",
+    "source": "NIUA Urban Water & Sponge City Framework",
+    "category": "URBAN",
+    "content": "Impervious concrete and asphalt turn 80% of urban rain into flash floods rather than aquifer recharge. Sponge city retrofits combine permeable interlocking pavers, bio-retention rain gardens, restored urban lakes, and greywater reed-bed recycling. Fixing municipal pipe leaks cuts Non-Revenue Water (NRW) losses from 35-40% down to under 15%."
+  },
+  {
+    "id": "doc-traditional-baolis",
+    "title": "Traditional Water Heritage: Stepwells (Baolis), Johads & Tankas",
+    "source": "CSE Dying Wisdom & Traditional Indian Water Systems",
+    "category": "CLIMATE",
+    "content": "For millennia, arid Indian communities sustained groundwater without electric pumps through Johads (earthen check dams in Rajasthan), Baolis/Vavs (deep stone stepwells reaching the phreatic zone), Kunds and Tankas (covered courtyard cisterns), and Ahar-Pynes. Reviving community-managed ponds and johads restores local water tables within 3-5 monsoons."
+  },
+  {
+    "id": "doc-water-quality-lab",
+    "title": "Interpreting Groundwater Quality: pH, EC, TDS, Nitrate & Fluoride",
+    "source": "BIS IS 10500 Drinking Water Specification",
+    "category": "POLLUTION",
+    "content": "BIS IS 10500 acceptable limits: pH 6.5-8.5, TDS <= 500 mg/L (permissible 2,000 mg/L), Nitrate <= 45 mg/L (excess causes methemoglobinemia from sewage or urea runoff), Fluoride <= 1.0 mg/L (permissible 1.5 mg/L), Chloride <= 250 mg/L (spikes sharply during coastal seawater intrusion). Electrical Conductivity (EC in uS/cm) correlates closely with TDS (TDS ≈ 0.65 * EC)."
+  },
+  {
+    "id": "doc-rwh-tank-sizing",
+    "title": "Rainwater Harvesting Tank Sizing & Household Reserve Days",
+    "source": "AquaQuest Dr. Jal Engineering Compendium & CPWD Manual",
+    "category": "RECHARGE",
+    "content": "To balance capital cost with monsoon capture efficiency, recommended Rooftop RWH storage tank capacity is sized around 20% of annual harvestable volume (annualLitres = roofAreaM2 x (rainfallMm/1000) x runoffCoeff x 1000) or 30 days of critical household reserve. Concrete terraces yield ~0.85 runoff coefficient, pitched GI metal sheds ~0.90, and tiled roofs ~0.75. Excess monsoon overflow should bypass directly into gravel-lined percolation pits or check dams."
+  },
+  {
+    "id": "doc-biofilter-phytoremediation",
+    "title": "Bio-Filters, Reed Beds & Soil Runoff Partitioning",
+    "source": "UNESCO Eco-Hydrology & CPHEEO Treatment Standards",
+    "category": "POLLUTION",
+    "content": "Passive Bio-Filters layer graded sand, activated charcoal, gravel, and hyper-accumulator reeds (Typha/Vetiver) to trap heavy metals, neutralise dye plumes, and absorb nitrates before stormwater enters permeable aquifers. Surface cover controls the 100mm storm runoff partition: loose alluvial sand infiltrates ~52% with 32% runoff, loamy soil ~42% infiltration with 35% runoff, Deccan fractured hard rock ~16% infiltration with 68% runoff, and urban concrete ~4% infiltration with 88% flash runoff unless broken up by clay bunds or permeable pavers."
+  }
+]

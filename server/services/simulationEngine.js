@@ -1,153 +1,238 @@
 // server/services/simulationEngine.js
 // Scientifically grounded Hydrological Groundwater Simulation Engine
-// Based on Central Ground Water Board (CGWB) & UNESCO Water Resource Guidelines
+// Based on Central Ground Water Board (CGWB), Darcy's Law, & Ghyben-Herzberg Principles
 
-/**
- * Aquifer hydrogeological parameters (Hard-rock Deccan / Semi-arid Alluvium)
- */
+const { PREBUILT_SCENARIOS } = require('../data/scenariosCatalog');
+
 const DEFAULT_AQUIFER = {
-  basinAreaSqKm: 100,            // 100 sq km watershed
+  catchmentAreaSqKm: 900,        // 900 sq km watershed catchment (realistic CGWB block scale)
+  basinAreaSqKm: 220,            // 220 sq km active unconfined valley-fill aquifer storage area
   specificYield: 0.12,           // Sy = 12% (unconfined aquifer storage coefficient)
   criticalDepthMbgl: 45.0,       // Wells run dry below 45 mbgl
   optimalDepthMbgl: 12.0,        // Healthy pre-monsoon equilibrium
   baselineRainfallMm: 850,       // Annual average precipitation
-  soilInfiltrationFactor: 0.18,  // 18% of rainfall naturally recharges unconfined aquifer
+  soilInfiltrationFactor: 0.18,  // Natural rainfall infiltration ratio
   baseTdsMgL: 380,               // Baseline fresh TDS (mg/L)
   deepMineralLeachFactor: 14.5   // TDS increase per meter drawn past 30 mbgl
 };
 
 /**
- * Sector action catalog with costs, water impacts, and educational rationales
+ * Sector action catalog with map tile assignments, costs, hydrological impacts, & scientific rationales
  */
 const POLICY_CATALOG = {
   // --- Agriculture Sector ---
   AGRI_DRIP_IRRIGATION: {
     id: 'AGRI_DRIP_IRRIGATION',
     category: 'AGRICULTURE',
+    tileTarget: 'FARM',
     title: 'Precision Drip & Sprinkler Micro-Irrigation',
     cost: 12000,
     waterSavedMcm: 18.5,
-    cropYieldModifier: 1.15,
+    cropYieldModifier: 1.12,
     description: 'Replaces conventional flood furrow irrigation with targeted root-zone emitters.',
-    rationale: 'Flood irrigation wastes up to 55% of pumped water through evaporation and percolation below the root zone. Drip delivers 90%+ water application efficiency.'
+    rationale: 'Flood irrigation wastes up to 55% of pumped water through evaporation and deep seepage. Drip delivers 90%+ water application efficiency.'
   },
   AGRI_CROP_DIVERSIFICATION: {
     id: 'AGRI_CROP_DIVERSIFICATION',
     category: 'AGRICULTURE',
+    tileTarget: 'FARM',
     title: 'Crop Diversification: Millets & Pulses Shift',
     cost: 6500,
     waterSavedMcm: 22.0,
-    cropYieldModifier: 0.95,
-    description: 'Transition 35% of paddy/sugarcane acreage to climate-smart millets (Ragi, Jowar) and legumes.',
-    rationale: 'Paddy requires ~3,000 to 5,000 liters of water per kg of grain. Nutri-cereals need less than 800 liters and restore soil nitrogen naturally.'
+    cropYieldModifier: 0.97,
+    description: 'Transition 35% of paddy/sugarcane acreage to climate-smart millets (Ragi, Bajra) and pulses.',
+    rationale: 'Paddy requires 3,000-5,000 liters per kg of grain; millets require <800 liters and fix soil nitrogen naturally.'
   },
   AGRI_SOIL_MULCHING: {
     id: 'AGRI_SOIL_MULCHING',
     category: 'AGRICULTURE',
+    tileTarget: 'FARM',
     title: 'Organic Mulching & Laser Land Levelling',
     cost: 4000,
-    waterSavedMcm: 8.0,
+    waterSavedMcm: 8.5,
     cropYieldModifier: 1.05,
-    description: 'Cover farm beds with crop residue and precision-level fields with laser scraper.',
-    rationale: 'Suppresses soil evaporation, retains root-zone capillary water, and reduces irrigation frequency by 20%.'
+    description: 'Cover farm beds with biomass residue and precision-level fields with laser scrapers.',
+    rationale: 'Suppresses soil evaporation, boosts capillary root moisture, and trims irrigation cycles by 20%.'
   },
   AGRI_SOLAR_PUMP_REGULATION: {
     id: 'AGRI_SOLAR_PUMP_REGULATION',
     category: 'AGRICULTURE',
+    tileTarget: 'BOREWELL',
     title: 'Smart Metering & Grid Feed-in for Solar Pumps',
     cost: 7500,
-    waterSavedMcm: 12.0,
-    cropYieldModifier: 1.0,
+    waterSavedMcm: 13.0,
+    cropYieldModifier: 1.01,
     description: 'Equip solar agricultural pumps with smart meters and buy back surplus electricity.',
-    rationale: 'Free solar power incentivizes round-the-clock over-pumping. Allowing farmers to sell solar electricity to the grid creates an economic incentive to turn off pumps!'
+    rationale: 'Unmetered free power encourages round-the-clock pumping. Grid buyback pays farmers to turn pumps OFF!'
   },
 
-  // --- Domestic / Municipal Sector ---
+  // --- Domestic / Urban Sponge Sector ---
   DOM_LEAK_DETECTION: {
     id: 'DOM_LEAK_DETECTION',
     category: 'DOMESTIC',
+    tileTarget: 'URBAN',
     title: 'Acoustic Pipe Leak Detection & Rapid Repair',
     cost: 8500,
-    waterSavedMcm: 9.5,
-    happinessModifier: 1.08,
-    description: 'Deploy ultrasonic sensors to detect and seal underground distribution mains ruptures.',
-    rationale: 'Municipal pipelines typically lose 30-40% of treated potable water as Non-Revenue Water (NRW) before reaching household taps.'
+    waterSavedMcm: 10.5,
+    happinessModifier: 1.06,
+    description: 'Deploy ultrasonic sensors to detect and seal underground municipal distribution ruptures.',
+    rationale: 'Municipal mains commonly lose 30-40% of treated water as Non-Revenue Water (NRW) before reaching taps.'
   },
   DOM_ROOFTOP_RWH: {
     id: 'DOM_ROOFTOP_RWH',
     category: 'DOMESTIC',
+    tileTarget: 'URBAN',
     title: 'Mandatory Rooftop Rainwater Harvesting (RWH)',
     cost: 11000,
-    rechargeAddedMcm: 15.0,
-    happinessModifier: 1.05,
-    description: 'Retrofit buildings with gutter filters, first-flush diverters, and recharge pit shafts.',
-    rationale: 'Urban concretization turns 80% of rainfall into stormwater runoff. RWH bypasses impermeable roofs directly into the water table.'
+    rechargeAddedMcm: 16.0,
+    happinessModifier: 1.04,
+    description: 'Retrofit buildings with leaf meshes, first-flush diverters, and gravel recharge pits.',
+    rationale: 'Urban roofs and roads convert 80% of rain into runoff. RWH routes filtered rain straight into the unconfined aquifer.'
   },
   DOM_GREYWATER_RECYCLING: {
     id: 'DOM_GREYWATER_RECYCLING',
     category: 'DOMESTIC',
+    tileTarget: 'URBAN',
     title: 'Decentralized Community Greywater Recycling',
     cost: 9500,
-    waterSavedMcm: 11.0,
-    happinessModifier: 1.04,
+    waterSavedMcm: 11.5,
+    happinessModifier: 1.03,
     description: 'Dual-plumbing reed bed filtration to reuse sink/shower drainage for flushing and parks.',
-    rationale: 'Greywater represents 60-70% of residential wastewater and requires only minimal biological treatment for non-potable reuse.'
+    rationale: 'Greywater is 60-70% of domestic wastewater and needs minimal biological filtration for non-potable reuse.'
   },
   DOM_TIERED_TARIFFS: {
     id: 'DOM_TIERED_TARIFFS',
     category: 'DOMESTIC',
-    title: 'Volumetric Tiered Water Pricing & Conservation Education',
+    tileTarget: 'URBAN',
+    title: 'Volumetric Tiered Pricing & Conservation Charter',
     cost: 3000,
-    waterSavedMcm: 7.5,
-    happinessModifier: 0.96, // Slight initial pushback from high consumers
-    description: 'Subsidize lifeline domestic water (first 100 LPCD), but apply steep tariffs on excessive consumption.',
-    rationale: 'Economic pricing discourages car-washing and lawn-sprinkling with purified groundwater.'
+    waterSavedMcm: 8.0,
+    happinessModifier: 0.97,
+    description: 'Subsidize lifeline water (first 100 LPCD) while pricing luxury excess consumption progressively.',
+    rationale: 'Equitable block pricing safeguards basic human needs while curbing excessive lawn and car washing.'
+  },
+  URB_PERMEABLE_PAVERS: {
+    id: 'URB_PERMEABLE_PAVERS',
+    category: 'DOMESTIC',
+    tileTarget: 'URBAN',
+    title: 'Sponge City Permeable Pavers & Bio-Swales',
+    cost: 10000,
+    rechargeAddedMcm: 13.5,
+    imperviousReductionPct: 22,
+    happinessModifier: 1.05,
+    description: 'Replace asphalt plazas with porous interlocking pavers and vegetated infiltration trenches.',
+    rationale: 'Restores urban infiltration pathways, attenuating flash floods while recharging shallow wells.'
   },
 
-  // --- Industry & Recharge Infrastructure ---
+  // --- Industry, Recharge & Ecosystem Restoration ---
   IND_ZERO_LIQUID_DISCHARGE: {
     id: 'IND_ZERO_LIQUID_DISCHARGE',
     category: 'INDUSTRIAL',
+    tileTarget: 'FACTORY',
     title: 'Zero Liquid Discharge (ZLD) Effluent Treatment',
     cost: 15000,
     waterSavedMcm: 14.0,
-    pollutionReducedTds: 120,
-    description: 'Mandate closed-loop membrane filtration and evaporators in industrial estates.',
-    rationale: 'Industrial effluents contaminated with heavy metals or salts ruin entire aquifers for decades. ZLD recovers 95% of industrial water for re-use.'
+    pollutionReducedTds: 160,
+    clearsPollutionSource: true,
+    description: 'Mandate closed-loop RO membrane recovery and evaporators in industrial estates.',
+    rationale: 'Stops heavy-metal/brine plume leaching at the source and recovers 95% of industrial process water.'
   },
   IND_CHECK_DAMS_WATERSHED: {
     id: 'IND_CHECK_DAMS_WATERSHED',
     category: 'RECHARGE',
-    title: 'Cascade of Check Dams & Percolation Tanks',
+    tileTarget: 'RAVINE',
+    title: 'Cascade of Check Dams, Johads & Percolation Tanks',
     cost: 13500,
     rechargeAddedMcm: 24.0,
-    happinessModifier: 1.10,
-    description: 'Construct stone masonry check dams and contour bunds across seasonal stream ravines.',
-    rationale: 'Slows down torrential monsoon flash floods, promotes natural deep percolation, and rejuvenates dried-up open dug wells downstream.'
+    happinessModifier: 1.08,
+    description: 'Construct masonry check dams and earthen johads across seasonal stream ravines.',
+    rationale: 'Slows monsoon flash floods, promotes deep streambed percolation, and revives wells up to 3 km downstream.'
   },
   IND_INJECTION_WELLS: {
     id: 'IND_INJECTION_WELLS',
     category: 'RECHARGE',
-    title: 'Direct Aquifer Artificial Recharge Shafts',
-    cost: 10500,
-    rechargeAddedMcm: 16.5,
-    pollutionReducedTds: 40,
-    description: 'Drill recharge shafts with multi-layer silt/sand filters into deep semi-confined strata.',
-    rationale: 'Injects surplus clean floodwater past impermeable clay aquitards directly into depleted deep aquifers.'
+    tileTarget: 'COAST',
+    title: 'Filtered Aquifer Recharge Shafts & Coastal Barrier',
+    cost: 11500,
+    rechargeAddedMcm: 18.0,
+    pollutionReducedTds: 55,
+    saltwaterPushbackKm: 0.75,
+    description: 'Drill silt-filtered recharge shafts through clay aquitards and inject freshwater coastal barriers.',
+    rationale: 'Bypasses impermeable clay lenses and restores positive coastal hydraulic head per Ghyben-Herzberg equilibrium.'
+  },
+  ECO_WETLAND_RESTORATION: {
+    id: 'ECO_WETLAND_RESTORATION',
+    category: 'RECHARGE',
+    tileTarget: 'WETLAND',
+    title: 'Stepwell (Baoli) & Phytoremediation Wetland Revival',
+    cost: 8000,
+    rechargeAddedMcm: 12.0,
+    pollutionReducedTds: 70,
+    saltwaterPushbackKm: 0.35,
+    happinessModifier: 1.07,
+    description: 'Desilt traditional village ponds/baolis and plant reed phytoremediation buffers.',
+    rationale: 'Wetland macrophytes biologically uptake nitrates and metals while steady pond seepage sustains local aquifers.'
   }
 };
 
-/**
- * Seasonal definitions and climate multipliers
- */
 const SEASONS = [
-  { name: 'MONSOON', rainfallMultiplier: 2.2, agriDemandMultiplier: 0.6, label: 'Monsoon Rains (High Infiltration)' },
-  { name: 'POST_MONSOON', rainfallMultiplier: 0.8, agriDemandMultiplier: 1.1, label: 'Post-Monsoon / Winter Rabi Season' },
-  { name: 'SUMMER', rainfallMultiplier: 0.1, agriDemandMultiplier: 1.5, label: 'Summer Peak Evaporation & Heatwave' },
-  { name: 'DROUGHT_SHOCK', rainfallMultiplier: 0.35, agriDemandMultiplier: 1.4, label: 'El Niño Deficit Year (Severe Drought Stress)' }
+  { name: 'MONSOON', rainfallMultiplier: 2.25, agriDemandMultiplier: 0.65, label: 'Monsoon Rains (High Infiltration)' },
+  { name: 'POST_MONSOON', rainfallMultiplier: 0.90, agriDemandMultiplier: 1.05, label: 'Post-Monsoon / Winter Rabi Season' },
+  { name: 'SUMMER', rainfallMultiplier: 0.25, agriDemandMultiplier: 1.35, label: 'Summer Peak Evaporation & Heatwave' },
+  { name: 'DROUGHT_SHOCK', rainfallMultiplier: 0.60, agriDemandMultiplier: 1.25, label: 'Dry Deficit Season (Low Rainfall Stress)' }
 ];
 
 class SimulationEngine {
+  /**
+   * Resolves scenario defaults from Prebuilt Catalog or Custom Scenario Payload
+   */
+  static resolveScenarioConfig(scenarioId, customParams = {}) {
+    const preset = PREBUILT_SCENARIOS.find((s) => s.id === scenarioId);
+    if (preset) {
+      return {
+        scenarioTitle: preset.title,
+        regionName: preset.regionName,
+        aquiferType: preset.aquiferType || 'UNCONFINED',
+        initialWaterTable: customParams.initialWaterTable ?? preset.initialWaterTable,
+        initialTds: customParams.initialTds ?? preset.initialTds ?? DEFAULT_AQUIFER.baseTdsMgL,
+        initialBudget: customParams.initialBudget ?? preset.initialBudget,
+        annualExtraction: customParams.annualExtraction ?? preset.annualExtraction,
+        annualRecharge: customParams.annualRecharge ?? preset.annualRecharge,
+        specificYield: customParams.specificYield ?? preset.specificYield ?? DEFAULT_AQUIFER.specificYield,
+        baselineRainfallMm: customParams.baselineRainfallMm ?? preset.baselineRainfallMm ?? DEFAULT_AQUIFER.baselineRainfallMm,
+        soilInfiltrationFactor: customParams.soilInfiltrationFactor ?? preset.soilInfiltrationFactor ?? DEFAULT_AQUIFER.soilInfiltrationFactor,
+        imperviousCoverPct: customParams.imperviousCoverPct ?? preset.imperviousCoverPct ?? 25,
+        isCoastal: customParams.isCoastal ?? Boolean(preset.isCoastal),
+        saltwaterWedgeKm: customParams.saltwaterWedgeKm ?? (preset.saltwaterWedgeKm || 0),
+        pollutionSourceActive: customParams.pollutionSourceActive ?? Boolean(preset.pollutionSourceActive),
+        droughtMode: customParams.droughtMode ?? Boolean(preset.droughtMode),
+        maxTurns: customParams.maxTurns ?? preset.targetTurns ?? 12,
+        mentorCharacter: preset.mentorCharacter || null
+      };
+    }
+
+    return {
+      scenarioTitle: customParams.scenarioTitle || 'Custom Watershed Sandbox',
+      regionName: customParams.regionName || 'Neer Valley Basin',
+      aquiferType: customParams.aquiferType || 'UNCONFINED',
+      initialWaterTable: customParams.initialWaterTable ?? 22.0,
+      initialTds: customParams.initialTds ?? DEFAULT_AQUIFER.baseTdsMgL,
+      initialBudget: customParams.initialBudget ?? 60000.0,
+      annualExtraction: customParams.annualExtraction ?? 135.0,
+      annualRecharge: customParams.annualRecharge ?? 140.0,
+      specificYield: customParams.specificYield ?? DEFAULT_AQUIFER.specificYield,
+      baselineRainfallMm: customParams.baselineRainfallMm ?? DEFAULT_AQUIFER.baselineRainfallMm,
+      soilInfiltrationFactor: customParams.soilInfiltrationFactor ?? DEFAULT_AQUIFER.soilInfiltrationFactor,
+      imperviousCoverPct: customParams.imperviousCoverPct ?? 28,
+      isCoastal: Boolean(customParams.isCoastal),
+      saltwaterWedgeKm: customParams.saltwaterWedgeKm || (customParams.isCoastal ? 1.8 : 0),
+      pollutionSourceActive: Boolean(customParams.pollutionSourceActive),
+      droughtMode: Boolean(customParams.droughtMode),
+      maxTurns: customParams.maxTurns ?? 12,
+      mentorCharacter: null
+    };
+  }
+
   /**
    * Initializes a new groundwater basin game state
    */
@@ -158,51 +243,81 @@ class SimulationEngine {
       customParams = {}
     } = options;
 
-    const initialWaterTable = customParams.initialWaterTable || 22.0; // mbgl
-    const baselineExtraction = customParams.annualExtraction || 135.0; // MCM
-    const baselineRecharge = customParams.annualRecharge || 140.0;    // MCM
+    const cfg = this.resolveScenarioConfig(scenarioId, customParams);
+    const stageOfExtraction = Number(((cfg.annualExtraction / Math.max(1, cfg.annualRecharge)) * 100).toFixed(1));
+
+    const waterTableScore = Math.max(0, 100 - (cfg.initialWaterTable / DEFAULT_AQUIFER.criticalDepthMbgl) * 100);
+    const soeScore = stageOfExtraction < 70 ? 100 : stageOfExtraction <= 90 ? 80 : stageOfExtraction <= 100 ? 55 : 25;
+    const qualityScore = cfg.initialTds <= 500 ? 100 : cfg.initialTds <= 1000 ? 68 : 30;
+    const initialSustainability = Number(
+      (waterTableScore * 0.30 + soeScore * 0.30 + qualityScore * 0.15 + 80 * 0.15 + 76 * 0.10).toFixed(1)
+    );
 
     return {
       mode,
       scenarioId,
+      scenarioTitle: cfg.scenarioTitle,
+      regionName: cfg.regionName,
+      aquiferType: cfg.aquiferType,
       turn: 1,
-      maxTurns: customParams.maxTurns || 12, // 12 turns = 3 complete hydrological 4-season cycles
+      maxTurns: cfg.maxTurns,
       seasonIndex: 0,
       season: SEASONS[0].name,
       seasonLabel: SEASONS[0].label,
-      
+
+      aquiferParams: {
+        basinAreaSqKm: DEFAULT_AQUIFER.basinAreaSqKm,
+        specificYield: cfg.specificYield,
+        baselineRainfallMm: cfg.baselineRainfallMm,
+        soilInfiltrationFactor: cfg.soilInfiltrationFactor,
+        imperviousCoverPct: cfg.imperviousCoverPct,
+        isCoastal: cfg.isCoastal,
+        pollutionSourceActive: cfg.pollutionSourceActive,
+        droughtMode: cfg.droughtMode
+      },
+
       // Groundwater metrics
-      initialWaterTable,
-      currentWaterTable: initialWaterTable,
-      annualExtraction: baselineExtraction,
-      annualRecharge: baselineRecharge,
-      stageOfExtraction: Number(((baselineExtraction / baselineRecharge) * 100).toFixed(1)),
-      waterQualityTds: DEFAULT_AQUIFER.baseTdsMgL,
-      waterTableAlarm: false,
-      
+      initialWaterTable: cfg.initialWaterTable,
+      currentWaterTable: cfg.initialWaterTable,
+      annualExtraction: cfg.annualExtraction,
+      annualRecharge: cfg.annualRecharge,
+      baselineExtraction: cfg.annualExtraction,
+      stageOfExtraction,
+      waterQualityTds: cfg.initialTds,
+      saltwaterWedgeKm: cfg.saltwaterWedgeKm,
+      darcyVelocityMDay: Number((0.18 * (cfg.initialWaterTable / 20)).toFixed(3)),
+      waterTableAlarm: cfg.initialWaterTable >= 35.0 || stageOfExtraction > 100.0,
+
       // Socio-economic health
-      citizenHappiness: 78.0,
-      foodSecurityIndex: 82.0,
-      budget: customParams.initialBudget || 60000.0,
-      sustainabilityScore: 70.0,
-      
-      // Sector consumption breakdown (MCM)
+      citizenHappiness: 76.0,
+      foodSecurityIndex: 80.0,
+      budget: cfg.initialBudget,
+      sustainabilityScore: initialSustainability,
+      endingTier: null,
+
       extractionBreakdown: {
-        agriculture: Number((baselineExtraction * 0.72).toFixed(1)),
-        domestic: Number((baselineExtraction * 0.18).toFixed(1)),
-        industrial: Number((baselineExtraction * 0.10).toFixed(1))
+        agriculture: Number((cfg.annualExtraction * 0.72).toFixed(1)),
+        domestic: Number((cfg.annualExtraction * 0.18).toFixed(1)),
+        industrial: Number((cfg.annualExtraction * 0.10).toFixed(1))
       },
       rechargeBreakdown: {
-        naturalInfiltration: Number((baselineRecharge * 0.75).toFixed(1)),
-        rainwaterHarvesting: Number((baselineRecharge * 0.10).toFixed(1)),
-        checkDams: Number((baselineRecharge * 0.15).toFixed(1))
+        naturalInfiltration: Number((cfg.annualRecharge * 0.75).toFixed(1)),
+        rainwaterHarvesting: Number((cfg.annualRecharge * 0.10).toFixed(1)),
+        checkDams: Number((cfg.annualRecharge * 0.15).toFixed(1))
       },
 
       enactedPolicies: [],
+      tileDeployments: {},
+      mentorCharacter: cfg.mentorCharacter,
       turnLogs: [
         {
           turn: 1,
-          message: 'Simulation initialized. Watershed base-level groundwater depth is at ' + initialWaterTable + ' meters below ground level.'
+          season: SEASONS[0].name,
+          waterTable: cfg.initialWaterTable,
+          tds: cfg.initialTds,
+          soe: stageOfExtraction,
+          sustainabilityScore: initialSustainability,
+          message: `Mission briefed for ${cfg.regionName}. Baseline water table is ${cfg.initialWaterTable} mbgl (TDS ${cfg.initialTds} mg/L, SOE ${stageOfExtraction}%).`
         }
       ],
       status: 'IN_PROGRESS'
@@ -210,164 +325,236 @@ class SimulationEngine {
   }
 
   /**
-   * Simulates one turn (one agricultural/hydrological season)
-   * @param {Object} currentState - Current game state
-   * @param {Array<string>} selectedPolicyIds - Array of policy IDs chosen by the player this turn
+   * Simulates one turn (one agricultural/hydrological season) deterministically without double-counting
    */
-  static executeTurn(currentState, selectedPolicyIds = []) {
+  static executeTurn(currentState, selectedPolicyIds = [], options = {}) {
     if (currentState.status !== 'IN_PROGRESS') {
       return currentState;
     }
 
+    const params = currentState.aquiferParams || DEFAULT_AQUIFER;
     const nextTurn = currentState.turn + 1;
-    const seasonIndex = (currentState.turn) % SEASONS.length;
+    const seasonIndex = currentState.turn % SEASONS.length;
     const currentSeason = SEASONS[seasonIndex];
 
     let budget = currentState.budget;
-    let turnCost = 0;
-    const newlyEnacted = [];
+    const previouslyEnacted = new Set(currentState.enactedPolicies || []);
+    const newlyEnactedIds = [];
+    const newlyEnactedTitles = [];
 
-    // Calculate policy investments and cumulative benefits
-    let totalWaterSavedMcm = 0;
+    let agriSavedMcm = 0;
+    let domSavedMcm = 0;
+    let indSavedMcm = 0;
     let totalRechargeAddedMcm = 0;
     let happinessModifier = 1.0;
     let cropYieldModifier = 1.0;
     let pollutionReductionTds = 0;
+    let saltwaterPushbackKm = 0;
+    let imperviousReduction = 0;
+    let pollutionSourceActive = Boolean(params.pollutionSourceActive);
 
-    // Apply selected policies
-    for (const policyId of selectedPolicyIds) {
+    const addSectorSaving = (policy, scale = 1.0) => {
+      if (!policy.waterSavedMcm) return;
+      const amt = policy.waterSavedMcm * scale;
+      if (policy.category === 'AGRICULTURE') agriSavedMcm += amt;
+      else if (policy.category === 'DOMESTIC') domSavedMcm += amt;
+      else if (policy.category === 'INDUSTRIAL') indSavedMcm += amt;
+      else agriSavedMcm += amt;
+    };
+
+    // 1. Apply newly enacted policies (skip duplicates or already-enacted policies)
+    const uniqueSelected = Array.from(new Set(selectedPolicyIds || []));
+    for (const policyId of uniqueSelected) {
       const policy = POLICY_CATALOG[policyId];
-      if (policy) {
-        if (budget >= policy.cost) {
-          budget -= policy.cost;
-          turnCost += policy.cost;
-          newlyEnacted.push(policy.title);
+      if (!policy || previouslyEnacted.has(policyId)) continue;
+      if (budget >= policy.cost) {
+        budget -= policy.cost;
+        newlyEnactedIds.push(policyId);
+        newlyEnactedTitles.push(policy.title);
 
-          if (policy.waterSavedMcm) totalWaterSavedMcm += policy.waterSavedMcm;
-          if (policy.rechargeAddedMcm) totalRechargeAddedMcm += policy.rechargeAddedMcm;
-          if (policy.happinessModifier) happinessModifier *= policy.happinessModifier;
-          if (policy.cropYieldModifier) cropYieldModifier *= policy.cropYieldModifier;
-          if (policy.pollutionReducedTds) pollutionReductionTds += policy.pollutionReducedTds;
-        }
+        addSectorSaving(policy, 1.0);
+        if (policy.rechargeAddedMcm) totalRechargeAddedMcm += policy.rechargeAddedMcm;
+        if (policy.happinessModifier) happinessModifier *= policy.happinessModifier;
+        if (policy.cropYieldModifier) cropYieldModifier *= policy.cropYieldModifier;
+        if (policy.pollutionReducedTds) pollutionReductionTds += policy.pollutionReducedTds;
+        if (policy.saltwaterPushbackKm) saltwaterPushbackKm += policy.saltwaterPushbackKm;
+        if (policy.imperviousReductionPct) imperviousReduction += policy.imperviousReductionPct;
+        if (policy.clearsPollutionSource) pollutionSourceActive = false;
       }
     }
 
-    // Passive recurring benefits from previously enacted policies
-    const activePolicies = Array.from(new Set([...currentState.enactedPolicies, ...selectedPolicyIds]));
-    for (const activeId of activePolicies) {
+    // 2. Apply sustained steady-state infrastructure benefits from previously enacted policies
+    for (const activeId of previouslyEnacted) {
       const p = POLICY_CATALOG[activeId];
-      if (p) {
-        if (p.waterSavedMcm) totalWaterSavedMcm += p.waterSavedMcm * 0.5; // continuous saving
-        if (p.rechargeAddedMcm) totalRechargeAddedMcm += p.rechargeAddedMcm * 0.7; // structures continue to recharge
-      }
+      if (!p) continue;
+      addSectorSaving(p, 0.95);
+      if (p.rechargeAddedMcm) totalRechargeAddedMcm += p.rechargeAddedMcm * 0.95;
+      if (p.pollutionReducedTds) pollutionReductionTds += p.pollutionReducedTds * 0.45;
+      if (p.saltwaterPushbackKm) saltwaterPushbackKm += p.saltwaterPushbackKm * 0.35;
+      if (p.clearsPollutionSource) pollutionSourceActive = false;
     }
 
-    // 1. Calculate Natural Hydrology for this Season
-    // Recharge = Infiltration + Artificial Structures
-    const seasonalRainfallMm = (DEFAULT_AQUIFER.baselineRainfallMm / 4) * currentSeason.rainfallMultiplier;
-    // Infiltration in MCM = Area (100 km2 = 10^8 m2) * Rainfall (m) * Infiltration coeff / 10^6
+    const activePolicies = Array.from(new Set([...previouslyEnacted, ...newlyEnactedIds]));
+    const updatedImperviousPct = Math.max(10, (params.imperviousCoverPct || 25) - imperviousReduction);
+    const imperviousPenalty = 1 - Math.max(0, (updatedImperviousPct - 20) * 0.005);
+
+    // 3. Natural Hydrology for this Season (with optional drought shock)
+    const droughtFactor = params.droughtMode ? 0.68 : 1.0;
+    const climateModifier = options.rainfallOverrideMultiplier || 1.0;
+    const seasonalRainfallMm =
+      ((params.baselineRainfallMm || DEFAULT_AQUIFER.baselineRainfallMm) / 4) *
+      currentSeason.rainfallMultiplier *
+      droughtFactor *
+      climateModifier;
+
     const naturalInfiltrationMcm = Number(
-      ((DEFAULT_AQUIFER.basinAreaSqKm * (seasonalRainfallMm / 1000) * DEFAULT_AQUIFER.soilInfiltrationFactor)).toFixed(2)
+      (
+        DEFAULT_AQUIFER.catchmentAreaSqKm *
+        (seasonalRainfallMm / 1000) *
+        (params.soilInfiltrationFactor || DEFAULT_AQUIFER.soilInfiltrationFactor) *
+        imperviousPenalty
+      ).toFixed(2)
     );
-    const totalSeasonalRechargeMcm = Number(
-      (naturalInfiltrationMcm + (totalRechargeAddedMcm / 4)).toFixed(2)
-    );
 
-    // 2. Calculate Sector Extractions
-    // Baseline sector demands adjusted by season and efficiency savings
-    let agriExtraction = (currentState.extractionBreakdown.agriculture / 4) * currentSeason.agriDemandMultiplier;
-    let domExtraction = (currentState.extractionBreakdown.domestic / 4);
-    let indExtraction = (currentState.extractionBreakdown.industrial / 4);
+    const seasonalArtificialRechargeMcm = Number(((totalRechargeAddedMcm / 4) * (currentSeason.name === 'SUMMER' ? 0.55 : 1.0)).toFixed(2));
+    const totalSeasonalRechargeMcm = Number((naturalInfiltrationMcm + seasonalArtificialRechargeMcm).toFixed(2));
 
-    // Apply water-saving interventions
-    const agriSavings = Math.min(agriExtraction * 0.6, (totalWaterSavedMcm / 4) * 0.65);
-    const domSavings = Math.min(domExtraction * 0.5, (totalWaterSavedMcm / 4) * 0.20);
-    const indSavings = Math.min(indExtraction * 0.5, (totalWaterSavedMcm / 4) * 0.15);
+    // 4. Sector Extractions (computed from stable baseline extraction with category-specific savings)
+    const baseAnnual = currentState.baselineExtraction || 135.0;
+    let agriExtraction = ((baseAnnual * 0.72) / 4) * currentSeason.agriDemandMultiplier;
+    let domExtraction = (baseAnnual * 0.18) / 4;
+    let indExtraction = (baseAnnual * 0.10) / 4;
 
-    agriExtraction = Number(Math.max(5.0, agriExtraction - agriSavings).toFixed(2));
-    domExtraction = Number(Math.max(3.0, domExtraction - domSavings).toFixed(2));
-    indExtraction = Number(Math.max(2.0, indExtraction - indSavings).toFixed(2));
+    const agriSavings = Math.min(agriExtraction * 0.72, agriSavedMcm / 4);
+    const domSavings = Math.min(domExtraction * 0.65, domSavedMcm / 4);
+    const indSavings = Math.min(indExtraction * 0.70, indSavedMcm / 4);
+
+    agriExtraction = Number(Math.max(4.5, agriExtraction - agriSavings).toFixed(2));
+    domExtraction = Number(Math.max(2.5, domExtraction - domSavings).toFixed(2));
+    indExtraction = Number(Math.max(1.5, indExtraction - indSavings).toFixed(2));
 
     const totalSeasonalExtractionMcm = Number((agriExtraction + domExtraction + indExtraction).toFixed(2));
 
-    // 3. Water Balance: Delta Storage = Inflow - Outflow
-    // Delta S = Recharge - Extraction (in MCM)
+    // 5. Water Balance: Delta S = Recharge - Extraction; Delta Head = Delta S / (Area * Sy)
     const deltaStorageMcm = Number((totalSeasonalRechargeMcm - totalSeasonalExtractionMcm).toFixed(2));
+    const sy = params.specificYield || DEFAULT_AQUIFER.specificYield;
+    const deltaHeadMeters = deltaStorageMcm / (DEFAULT_AQUIFER.basinAreaSqKm * sy);
 
-    // 4. Change in Water Table Depth (mbgl)
-    // Formula: Delta Head = Delta S / (Area * Specific Yield)
-    // Area = 100 sq km = 100 * 10^6 m2. Delta S in MCM = Delta S * 10^6 m3.
-    // So Delta Head (m) = (Delta S in MCM) / (100 * Sy)
-    const deltaHeadMeters = deltaStorageMcm / (DEFAULT_AQUIFER.basinAreaSqKm * DEFAULT_AQUIFER.specificYield);
-    
-    // Depth below ground: positive deltaStorage raises the water table (reduces depth in mbgl)
     let newWaterTableDepth = Number((currentState.currentWaterTable - deltaHeadMeters).toFixed(2));
-    if (newWaterTableDepth < 2.0) newWaterTableDepth = 2.0; // Waterlogging cap at 2m depth
+    if (newWaterTableDepth < 2.0) newWaterTableDepth = 2.0;
 
-    // 5. Stage of Groundwater Extraction (Annualized projection %)
-    const annualizedExtraction = totalSeasonalExtractionMcm * 4;
-    const annualizedRecharge = totalSeasonalRechargeMcm * 4;
+    // 6. Stage of Extraction (%)
+    const annualizedExtraction = Number((totalSeasonalExtractionMcm * 4).toFixed(1));
+    const annualizedRecharge = Number(Math.max(5.0, totalSeasonalRechargeMcm * 4).toFixed(1));
     const stageOfExtraction = Number(((annualizedExtraction / annualizedRecharge) * 100).toFixed(1));
 
-    // 6. Water Quality (TDS & Leaching Dynamics)
-    // If water table drops past 30m, deep rock minerals (Fluoride, Arsenic, high TDS) leach into borewells
+    // 7. Coastal Ghyben-Herzberg Saltwater Wedge & Water Quality (TDS)
+    let saltwaterWedgeKm = currentState.saltwaterWedgeKm || 0;
     let currentTds = currentState.waterQualityTds;
-    if (newWaterTableDepth > 30.0) {
-      const overdrawMeters = newWaterTableDepth - 30.0;
-      currentTds += overdrawMeters * 3.5; // Mineral dissolution spike
-    } else {
-      // Dilution during fresh recharge
-      currentTds = Math.max(DEFAULT_AQUIFER.baseTdsMgL, currentTds - 8.0);
-    }
-    currentTds = Math.max(300, Math.round(currentTds - (pollutionReductionTds * 0.2)));
 
-    // 7. Socio-Economic Metrics
-    // Citizen Happiness depends on water availability, TDS (<500 is good), and tariffs
+    if (params.isCoastal) {
+      if (stageOfExtraction > 92 || newWaterTableDepth > 22) {
+        saltwaterWedgeKm = Number(Math.min(5.5, saltwaterWedgeKm + 0.25).toFixed(2));
+      } else if (stageOfExtraction < 80) {
+        saltwaterWedgeKm = Number(Math.max(0.2, saltwaterWedgeKm - 0.18).toFixed(2));
+      }
+      saltwaterWedgeKm = Number(Math.max(0.1, saltwaterWedgeKm - saltwaterPushbackKm * 0.45).toFixed(2));
+      if (saltwaterWedgeKm > 1.8) {
+        currentTds += (saltwaterWedgeKm - 1.5) * 45;
+      }
+    }
+
+    if (pollutionSourceActive) {
+      currentTds += 42; // Active untreated industrial plume continues leaching
+    }
+    if (newWaterTableDepth > 30.0) {
+      currentTds += (newWaterTableDepth - 30.0) * 3.8; // Deep fracture mineral dissolution
+    } else if (!pollutionSourceActive && stageOfExtraction < 95) {
+      currentTds = Math.max(DEFAULT_AQUIFER.baseTdsMgL, currentTds - 14.0);
+    }
+    currentTds = Math.max(300, Math.min(3500, Math.round(currentTds - pollutionReductionTds * 0.55)));
+
+    // 8. Socio-Economic Metrics
     let citizenHappiness = currentState.citizenHappiness * happinessModifier;
-    if (newWaterTableDepth > 35.0) citizenHappiness -= 8.0; // Borewells drying up
-    if (currentTds > 1000.0) citizenHappiness -= 6.0;      // Hard, unpalatable water
-    if (stageOfExtraction < 85.0) citizenHappiness += 3.0; // Abundant safe water
+    if (newWaterTableDepth > 35.0) citizenHappiness -= 6.5;
+    if (currentTds > 900.0) citizenHappiness -= 5.0;
+    if (stageOfExtraction < 85.0 && currentTds < 600) citizenHappiness += 3.5;
     citizenHappiness = Math.min(100, Math.max(10, Number(citizenHappiness.toFixed(1))));
 
-    // Food security depends on agricultural water and crop yields
     let foodSecurity = currentState.foodSecurityIndex * cropYieldModifier;
-    if (agriExtraction < 8.0 && currentSeason.name === 'SUMMER') foodSecurity -= 10.0;
-    foodSecurity = Math.min(100, Math.max(15, Number(foodSecurity.toFixed(1))));
+    if (agriExtraction < 7.0 && currentSeason.name === 'SUMMER' && !previouslyEnacted.has('AGRI_DRIP_IRRIGATION')) {
+      foodSecurity -= 7.5;
+    } else if (previouslyEnacted.has('AGRI_DRIP_IRRIGATION') || newlyEnactedIds.includes('AGRI_DRIP_IRRIGATION')) {
+      foodSecurity += 1.5;
+    }
+    foodSecurity = Math.min(100, Math.max(20, Number(foodSecurity.toFixed(1))));
 
-    // Tax revenue replenished each season based on economic activity
-    const seasonalRevenue = 15000 + (foodSecurity * 120) + (citizenHappiness * 60);
+    const seasonalRevenue = 15500 + foodSecurity * 115 + citizenHappiness * 60;
     budget = Number((budget + seasonalRevenue).toFixed(0));
 
-    // 8. Overall Sustainability Score (0-100)
-    // Weightings: 40% Aquifer Health (SOE + Water Table), 25% Water Quality, 20% Food Security, 15% Happiness
+    // 9. Overall Sustainability Score (0-100)
     const waterTableScore = Math.max(0, 100 - (newWaterTableDepth / DEFAULT_AQUIFER.criticalDepthMbgl) * 100);
-    const soeScore = stageOfExtraction < 70 ? 100 : stageOfExtraction < 90 ? 80 : stageOfExtraction < 100 ? 55 : 20;
-    const qualityScore = currentTds <= 500 ? 100 : currentTds <= 1000 ? 70 : 30;
+    const soeScore = stageOfExtraction < 70 ? 100 : stageOfExtraction <= 90 ? 82 : stageOfExtraction <= 100 ? 55 : 22;
+    const qualityScore = currentTds <= 500 ? 100 : currentTds <= 800 ? 74 : currentTds <= 1200 ? 45 : 20;
+    const coastalPenalty = params.isCoastal && saltwaterWedgeKm > 1.5 ? 10 : 0;
+
     const sustainabilityScore = Number(
-      (waterTableScore * 0.30 + soeScore * 0.30 + qualityScore * 0.15 + foodSecurity * 0.15 + citizenHappiness * 0.10).toFixed(1)
+      Math.max(
+        0,
+        waterTableScore * 0.30 +
+          soeScore * 0.30 +
+          qualityScore * 0.15 +
+          foodSecurity * 0.15 +
+          citizenHappiness * 0.10 -
+          coastalPenalty
+      ).toFixed(1)
     );
 
-    // 9. Win/Loss Condition Evaluation
+    // 10. Win/Loss Condition & 4 Blueprint Endings
     let status = 'IN_PROGRESS';
-    let turnNarrative = `Turn ${currentState.turn} completed (${currentSeason.name}). Water table depth changed by ${(-deltaHeadMeters).toFixed(2)}m to ${newWaterTableDepth} mbgl.`;
+    let endingTier = null;
+    let turnNarrative = `Turn ${currentState.turn} (${currentSeason.name}): Water table shifted by ${(-deltaHeadMeters).toFixed(2)}m to ${newWaterTableDepth} mbgl (SOE ${stageOfExtraction}%, TDS ${currentTds} mg/L).`;
 
     if (newWaterTableDepth >= DEFAULT_AQUIFER.criticalDepthMbgl) {
+      newWaterTableDepth = DEFAULT_AQUIFER.criticalDepthMbgl;
       status = 'LOST_DEPLETED';
-      turnNarrative = `CRITICAL FAILURE: The aquifer has collapsed! Groundwater depth reached ${newWaterTableDepth} mbgl. Community borewells have run completely dry, triggering land subsidence and mass displacement.`;
+      endingTier = 'GROUNDWATER_CRISIS';
+      turnNarrative = `CRITICAL FAILURE: Aquifer depleted to ${newWaterTableDepth} mbgl! Community borewells ran dry, causing severe land subsidence.`;
     } else if (budget <= 0 && newWaterTableDepth > 38.0) {
       status = 'LOST_BANKRUPT';
-      turnNarrative = 'ECONOMIC CRAPSE: The municipality has depleted all financial reserves while facing acute drought emergency.';
+      endingTier = 'GROUNDWATER_CRISIS';
+      turnNarrative = 'ECONOMIC COLLAPSE: Municipal reserves exhausted during an acute groundwater emergency.';
     } else if (currentState.turn >= currentState.maxTurns) {
-      if (sustainabilityScore >= 75.0 && stageOfExtraction <= 90.0) {
+      if (sustainabilityScore >= 84.0 && stageOfExtraction <= 80.0 && currentTds <= 550) {
         status = 'WON';
-        turnNarrative = `VICTORY! You have established sustainable groundwater balance over the full 12-season cycle! Final Sustainability Score: ${sustainabilityScore} (Safe Aquifer Status).`;
-      } else {
+        endingTier = 'WATER_CONSERVATION_EXCELLENCE';
+        turnNarrative = `EXCELLENCE ACHIEVED! Neer Valley thrived with ${sustainabilityScore}/100 sustainability, ${stageOfExtraction}% SOE, and crystal-clean ${currentTds} mg/L groundwater!`;
+      } else if (sustainabilityScore >= 72.0 && stageOfExtraction <= 95.0) {
+        status = 'WON';
+        endingTier = 'SUSTAINABLE_COMMUNITY';
+        turnNarrative = `VICTORY! You established sustainable groundwater balance over ${currentState.maxTurns} seasons (Score: ${sustainabilityScore}/100).`;
+      } else if (sustainabilityScore >= 55.0) {
         status = 'COMPLETED_MODERATE';
-        turnNarrative = `Missions finished. Your community survived, but the aquifer remains vulnerable (Stage of Extraction: ${stageOfExtraction}%). Aim for higher recharge investments!`;
+        endingTier = 'PARTIAL_RECOVERY';
+        turnNarrative = `PARTIAL RECOVERY: The community survived, though the aquifer remains stressed (SOE ${stageOfExtraction}%, TDS ${currentTds} mg/L).`;
+      } else {
+        status = 'COMPLETED_CRISIS';
+        endingTier = 'GROUNDWATER_CRISIS';
+        turnNarrative = `GROUNDWATER CRISIS: By Turn ${currentState.maxTurns}, chronic overdraft left the basin vulnerable. Replay with stronger recharge and drip policies!`;
       }
     }
 
     const waterTableAlarm = newWaterTableDepth >= 35.0 || stageOfExtraction > 100.0;
+    const tileDeployments = { ...(currentState.tileDeployments || {}) };
+    newlyEnactedIds.forEach((pid) => {
+      const p = POLICY_CATALOG[pid];
+      if (p) {
+        tileDeployments[pid] = {
+          tileTarget: p.tileTarget,
+          turnEnacted: currentState.turn
+        };
+      }
+    });
 
     return {
       ...currentState,
@@ -375,16 +562,24 @@ class SimulationEngine {
       seasonIndex,
       season: currentSeason.name,
       seasonLabel: currentSeason.label,
+      aquiferParams: {
+        ...params,
+        imperviousCoverPct: updatedImperviousPct,
+        pollutionSourceActive
+      },
       currentWaterTable: newWaterTableDepth,
       annualExtraction: annualizedExtraction,
       annualRecharge: annualizedRecharge,
       stageOfExtraction,
       waterQualityTds: currentTds,
+      saltwaterWedgeKm,
+      darcyVelocityMDay: Number((0.18 * (newWaterTableDepth / 20)).toFixed(3)),
       waterTableAlarm,
       citizenHappiness,
       foodSecurityIndex: foodSecurity,
       budget,
       sustainabilityScore,
+      endingTier,
       extractionBreakdown: {
         agriculture: Number((agriExtraction * 4).toFixed(1)),
         domestic: Number((domExtraction * 4).toFixed(1)),
@@ -392,19 +587,23 @@ class SimulationEngine {
       },
       rechargeBreakdown: {
         naturalInfiltration: Number((naturalInfiltrationMcm * 4).toFixed(1)),
-        rainwaterHarvesting: Number((totalRechargeAddedMcm * 0.4).toFixed(1)),
-        checkDams: Number((totalRechargeAddedMcm * 0.6).toFixed(1))
+        rainwaterHarvesting: Number((seasonalArtificialRechargeMcm * 1.6).toFixed(1)),
+        checkDams: Number((seasonalArtificialRechargeMcm * 2.4).toFixed(1))
       },
       enactedPolicies: activePolicies,
+      tileDeployments,
       turnLogs: [
-        ...currentState.turnLogs,
+        ...(currentState.turnLogs || []),
         {
           turn: currentState.turn,
           season: currentSeason.name,
-          newlyEnacted,
+          newlyEnacted: newlyEnactedTitles,
           deltaStorageMcm,
           deltaHeadMeters: Number((-deltaHeadMeters).toFixed(2)),
           waterTable: newWaterTableDepth,
+          tds: currentTds,
+          soe: stageOfExtraction,
+          sustainabilityScore,
           message: turnNarrative
         }
       ],
@@ -413,15 +612,189 @@ class SimulationEngine {
   }
 
   /**
-   * Helper to return all available policies
+   * "See the Future" (Future Vision Mode): simulates +1, +5, +10, +20 year trajectories
+   * Returns deterministic scenario comparison (Business As Usual vs Current Strategy).
+   * Explicitly tagged as simulated scenario projections, not real-world forecasts.
    */
+  static projectFuture(currentState, horizonsYears = [1, 5, 10, 20]) {
+    const runProjection = (policies) => {
+      let sim = {
+        ...currentState,
+        status: 'IN_PROGRESS',
+        maxTurns: currentState.turn + 100,
+        enactedPolicies: [...policies],
+        turnLogs: []
+      };
+      const snapshots = {};
+      const maxYears = Math.max(...horizonsYears);
+      for (let yr = 1; yr <= maxYears; yr++) {
+        for (let s = 0; s < 4; s++) {
+          if (sim.status === 'IN_PROGRESS') {
+            sim = this.executeTurn(sim, []);
+          }
+        }
+        if (horizonsYears.includes(yr)) {
+          snapshots[yr] = {
+            year: yr,
+            waterTableMbgl: sim.currentWaterTable,
+            stageOfExtraction: sim.stageOfExtraction,
+            waterQualityTds: sim.waterQualityTds,
+            sustainabilityScore: sim.sustainabilityScore,
+            saltwaterWedgeKm: sim.saltwaterWedgeKm || 0,
+            collapsed: sim.status.startsWith('LOST')
+          };
+        }
+      }
+      return snapshots;
+    };
+
+    const baselineBau = runProjection([]);
+    const withCurrentPolicies = runProjection(currentState.enactedPolicies || []);
+
+    return {
+      disclaimer: 'Simulated educational scenario projections assuming current policy mix; not a real-world hydrological forecast.',
+      horizons: horizonsYears.map((yr) => ({
+        year: yr,
+        businessAsUsual: baselineBau[yr],
+        currentStrategy: withCurrentPolicies[yr]
+      }))
+    };
+  }
+
+  /**
+   * Authoritative Server-Side Shared Basin Multiplayer Turn (Socket.IO)
+   */
+  static executeSharedBasinRound(basinState, playerDecisions = []) {
+    const baseDepth = basinState.communityWaterTable || 22.0;
+    let totalExtractionDelta = 0;
+    let totalRechargeDelta = 0;
+    let pollutionDelta = 0;
+
+    const results = playerDecisions.map((d) => {
+      const action = d.action || 'BALANCED';
+      let ext = 0;
+      let rch = 0;
+      let pol = 0;
+      let scoreChange = 0;
+
+      if (action === 'CONSERVE_MAR') {
+        ext = -2.2;
+        rch = 3.0;
+        pol = -20;
+        scoreChange = 14;
+      } else if (action === 'DRIP_EFFICIENT') {
+        ext = -2.8;
+        rch = 0.8;
+        pol = -5;
+        scoreChange = 12;
+      } else if (action === 'ZLD_TREATMENT') {
+        ext = -1.2;
+        rch = 1.0;
+        pol = -65;
+        scoreChange = 15;
+      } else if (action === 'OVER_PUMP') {
+        ext = 3.8;
+        rch = 0;
+        pol = 35;
+        scoreChange = -8;
+      } else {
+        ext = 0.4;
+        rch = 0.5;
+        scoreChange = 3;
+      }
+
+      totalExtractionDelta += ext;
+      totalRechargeDelta += rch;
+      pollutionDelta += pol;
+
+      return {
+        ...d,
+        scoreChange,
+        contributionSummary: `Ext ${ext >= 0 ? '+' : ''}${ext} MCM, Rch +${rch} MCM`
+      };
+    });
+
+    const crisisPenalty = basinState.currentCrisis ? 1.15 : 0;
+    const netStorage = totalRechargeDelta - totalExtractionDelta - crisisPenalty;
+    const deltaHead = netStorage / 6.0;
+    const nextWaterTable = Number(Math.min(46, Math.max(4, baseDepth - deltaHead)).toFixed(2));
+    const nextTds = Math.max(320, Math.min(2500, Math.round((basinState.communityTds || 480) + pollutionDelta)));
+    const nextSoe = Number(Math.max(40, Math.min(180, (basinState.communitySoe || 92) + (totalExtractionDelta - totalRechargeDelta) * 3.5)).toFixed(1));
+
+    return {
+      communityWaterTable: nextWaterTable,
+      communityTds: nextTds,
+      communitySoe: nextSoe,
+      netStorageMcm: Number(netStorage.toFixed(2)),
+      playerResults: results
+    };
+  }
+
   static getPolicies() {
     return Object.values(POLICY_CATALOG);
   }
 
   /**
-   * Helper to get CGWB Aquifer Status classification
+   * 1-3 Golden Dewdrop Star evaluator (integrated from AquaQuest HydroEngine)
    */
+  static evaluateMissionOutcome(state = {}) {
+    const soe = Number(state.stageOfExtraction ?? 100);
+    const depth = Number(state.currentWaterTable ?? 30);
+    const score = Number(state.sustainabilityScore ?? 50);
+    const won = state.status === 'WON';
+
+    let stars = 1;
+    let tier = 'Developing Guardian';
+    if (won && soe <= 75 && depth <= 22 && score >= 82) {
+      stars = 3;
+      tier = 'Golden Dewdrop Master';
+    } else if (won || (soe <= 85 && score >= 70)) {
+      stars = 2;
+      tier = 'Resilient Basin Steward';
+    } else if (String(state.status || '').startsWith('LOST')) {
+      stars = 0;
+      tier = 'Aquifer Stressed — Retry Strategy';
+    }
+
+    return {
+      stars,
+      maxStars: 3,
+      tier,
+      cgwbClassification: this.getAquiferCategory(soe).category
+    };
+  }
+
+  /**
+   * BIS 1172 / AquaQuest Rainwater Harvesting + Tank Sizing utility
+   */
+  static calculateRainwaterHarvesting({
+    roofAreaM2 = 120,
+    rainfallMm = 850,
+    surfaceType = 'CONCRETE',
+    runoffCoefficient = null,
+    dailyHouseholdDemandLitres = 540
+  } = {}) {
+    const coeffMap = { CONCRETE: 0.85, GI_SHEET: 0.90, METAL: 0.90, TILES: 0.75, PAVER: 0.50 };
+    const coeff = Number(runoffCoefficient) || coeffMap[String(surfaceType).toUpperCase()] || 0.85;
+    const annualHarvestLitres = Math.round(Number(roofAreaM2) * (Number(rainfallMm) / 1000) * coeff * 1000);
+    const recommendedTankLitres = Math.max(
+      2000,
+      Math.round(Math.min(annualHarvestLitres * 0.20, Number(dailyHouseholdDemandLitres) * 30) / 500) * 500
+    );
+    const householdDaysSupported = Number((annualHarvestLitres / Math.max(1, Number(dailyHouseholdDemandLitres))).toFixed(1));
+    const tankDaysReserve = Number((recommendedTankLitres / Math.max(1, Number(dailyHouseholdDemandLitres))).toFixed(1));
+
+    return {
+      roofAreaM2: Number(roofAreaM2),
+      rainfallMm: Number(rainfallMm),
+      runoffCoefficient: coeff,
+      harvestableLitres: annualHarvestLitres,
+      recommendedTankLitres,
+      householdDaysSupported,
+      tankDaysReserve
+    };
+  }
+
   static getAquiferCategory(stageOfExtraction) {
     if (stageOfExtraction < 70) return { category: 'SAFE', color: 'green', text: 'Safe Aquifer (Recharge exceeds extraction)' };
     if (stageOfExtraction <= 90) return { category: 'SEMI_CRITICAL', color: 'yellow', text: 'Semi-Critical (Extraction approaching annual replenishment)' };
