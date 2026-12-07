@@ -82,6 +82,7 @@ Ask any question about aquifers, Darcy's Law, coastal saltwater intrusion, BIS I
 
   const [input, setInput] = useState('');
   const [mentorMode, setMentorMode] = useState('detailed'); // 'detailed' | 'socratic'
+  const [preferredProvider, setPreferredProvider] = useState('auto'); // 'auto' | 'gemini' | 'openai' | 'local'
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -123,6 +124,7 @@ Ask any question about aquifers, Darcy's Law, coastal saltwater intrusion, BIS I
       const res = await api.post('/ai-advisor/ask', {
         question: textToSend,
         mode: mentorMode,
+        preferredProvider,
         context: basinContext
       });
 
@@ -165,25 +167,47 @@ Ask any question about aquifers, Darcy's Law, coastal saltwater intrusion, BIS I
           </p>
         </div>
 
-        <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs self-start">
-          <button
-            type="button"
-            onClick={() => setMentorMode('detailed')}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-              mentorMode === 'detailed' ? 'bg-teal-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Detailed RAG Tutor
-          </button>
-          <button
-            type="button"
-            onClick={() => setMentorMode('socratic')}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-              mentorMode === 'socratic' ? 'bg-sky-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Dr. Jal Socratic Mode
-          </button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs">
+            <button
+              type="button"
+              onClick={() => setMentorMode('detailed')}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                mentorMode === 'detailed' ? 'bg-teal-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Detailed RAG Tutor
+            </button>
+            <button
+              type="button"
+              onClick={() => setMentorMode('socratic')}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                mentorMode === 'socratic' ? 'bg-sky-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Dr. Jal Socratic Mode
+            </button>
+          </div>
+
+          <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800 text-[11px]">
+            {[
+              { id: 'auto', label: 'Auto' },
+              { id: 'gemini', label: 'Gemini' },
+              { id: 'openai', label: 'OpenAI' },
+              { id: 'local', label: 'Local RAG' }
+            ].map((eng) => (
+              <button
+                key={eng.id}
+                type="button"
+                onClick={() => setPreferredProvider(eng.id)}
+                className={`px-2.5 py-1.5 rounded-lg font-semibold transition ${
+                  preferredProvider === eng.id ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {eng.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -196,7 +220,7 @@ Ask any question about aquifers, Darcy's Law, coastal saltwater intrusion, BIS I
             OpenAI ({aiStatus?.openaiModel || 'gpt-4o-mini'}): {aiStatus?.openaiConfigured ? 'CONNECTED' : 'NOT SET'}
           </span>
           <span className={`px-2 py-0.5 rounded font-mono text-[11px] border ${aiStatus?.geminiConfigured ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-slate-950 text-slate-400 border-slate-800'}`}>
-            Gemini ({aiStatus?.geminiModel || 'gemini-2.5-flash'}): {aiStatus?.geminiConfigured ? 'CONNECTED' : 'NOT SET'}
+            Gemini ({aiStatus?.geminiModel || 'gemini-3.5-flash-lite'}): {aiStatus?.geminiConfigured ? 'CONNECTED' : 'NOT SET'}
           </span>
           <span className="px-2 py-0.5 rounded font-mono text-[11px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
             RAG Engine: ACTIVE

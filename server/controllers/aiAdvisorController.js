@@ -12,7 +12,7 @@ class AIAdvisorController {
 
   static async ask(req, res, next) {
     try {
-      const { question, context, mode = 'detailed' } = req.body;
+      const { question, context, mode = 'detailed', preferredProvider = 'auto' } = req.body;
       if (!question || typeof question !== 'string' || question.trim().length < 2) {
         return res.status(400).json({
           success: false,
@@ -23,7 +23,8 @@ class AIAdvisorController {
       const result = await AIAdvisorService.askQuestion({
         question: question.trim(),
         context: context || {},
-        mode: mode === 'socratic' ? 'socratic' : 'detailed'
+        mode: mode === 'socratic' ? 'socratic' : 'detailed',
+        preferredProvider
       });
 
       res.status(200).json({

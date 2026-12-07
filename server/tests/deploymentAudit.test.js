@@ -183,11 +183,11 @@ describe('Deployment, Database Sync, Challenge & Security Audit Tests', () => {
     expect(statusRes.body.success).toBe(true);
     expect(typeof statusRes.body.openaiConfigured).toBe('boolean');
     expect(typeof statusRes.body.geminiConfigured).toBe('boolean');
-    expect(statusRes.body.geminiModel).toBe('gemini-2.5-flash');
+    expect(statusRes.body.geminiModel).toBe('gemini-3.5-flash-lite');
 
     const askRes = await request(app)
       .post('/api/v1/ai-advisor/ask')
-      .send({ question: "Explain Darcy's Law", mode: 'detailed' });
+      .send({ question: "Explain Darcy's Law", mode: 'detailed', preferredProvider: 'local' });
     expect(askRes.status).toBe(200);
     expect(askRes.body.providerMeta).toBeDefined();
     expect(askRes.body.providerMeta.usedEngine).toBe(askRes.body.source);

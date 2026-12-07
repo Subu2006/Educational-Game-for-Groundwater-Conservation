@@ -66,3 +66,8 @@ npm test
 # Build production client (React + Vite + Phaser)
 npm run build
 ```
+
+---
+
+## Full Technical Documentation & Viva Guide
+For complete architecture diagrams, repository folder structure, dual-database PostgreSQL & MongoDB schemas, API reference, environment variable templates, and the step-by-step faculty demonstration guide, see **[PROJECT_DOCUMENTATION.md](./PROJECT_DOCUMENTATION.md)** and the detailed manuals in `docs/`.

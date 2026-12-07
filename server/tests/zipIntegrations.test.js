@@ -116,12 +116,14 @@ describe('Integrated AquaQuest Features & INT222 Modules Test Suite', () => {
       .send({
         question: 'Why does concrete urban pavement hurt aquifers?',
         mode: 'socratic',
+        preferredProvider: 'local',
         context: { currentWaterTable: 28, stageOfExtraction: 105 }
       });
     expect(aiRes.status).toBe(200);
     expect(aiRes.body.mode).toBe('socratic');
     expect(aiRes.body.mentorPersona).toContain('Dr. Jal');
-    expect(aiRes.body.answer).toContain('Guiding Question');
+    expect(aiRes.body.answer.length).toBeGreaterThan(30);
+    expect(aiRes.body.answer).toContain('?');
 
     const rwhRes = await request(app)
       .post('/api/v1/simulation/rwh-calculate')

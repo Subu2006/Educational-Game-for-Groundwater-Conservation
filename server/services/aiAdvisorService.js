@@ -94,6 +94,11 @@ const PRECOMPUTED_CORPUS_VECTORS = CORPUS_DOCS.map((doc) => ({
 
 // Cache OpenAI embeddings if OPENAI_API_KEY is enabled
 let openAiCorpusEmbeddings = null;
+let openAiCooldownUntil = 0;
+
+function isOpenAiUsable() {
+  return Date.now() >= openAiCooldownUntil;
+}
 
 function httpsJsonPost(hostname, reqPath, headers, bodyObj, timeoutMs = 8000) {
   const payload = JSON.stringify(bodyObj);
@@ -140,7 +145,7 @@ class AIAdvisorService {
   static getProviderStatus() {
     const openaiConfigured = isNonEmptyKey(process.env.OPENAI_API_KEY);
     const geminiConfigured = isNonEmptyKey(process.env.GEMINI_API_KEY);
-    const geminiModel = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+    const geminiModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
     const openaiModel = (process.env.OPENAI_MODEL || 'gpt-4o-mini').trim();
     return {
       openaiConfigured,
@@ -148,53 +153,66 @@ class AIAdvisorService {
       openaiEmbeddingModel: 'text-embedding-3-small',
       geminiConfigured,
       geminiModel,
-      ragVectorEngine: openaiConfigured ? 'OPENAI_TEXT_EMBEDDING_3_SMALL' : 'LOCAL_TFIDF_COSINE_VECTOR',
-      activeEngine: openaiConfigured
-        ? 'OPENAI_RAG_PIPELINE'
-        : geminiConfigured
+      ragVectorEngine: openaiConfigured && isOpenAiUsable() ? 'OPENAI_TEXT_EMBEDDING_3_SMALL' : 'LOCAL_TFIDF_COSINE_VECTOR',
+      activeEngine: geminiConfigured
         ? 'GEMINI_RAG_PIPELINE'
+        : openaiConfigured && isOpenAiUsable()
+        ? 'OPENAI_RAG_PIPELINE'
         : 'RAG_VECTOR_EXPERT_ENGINE',
       externalLlmAvailable: openaiConfigured || geminiConfigured
     };
   }
 
-  static async callGeminiWithFallback(promptText, { temperature = 0.45, maxOutputTokens = 550 } = {}) {
+  static async callGeminiWithFallback(
+    promptText,
+    { temperature = 0.45, maxOutputTokens = 550, responseMimeType = null } = {}
+  ) {
     const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-    const primaryModel = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-    const candidateModels = [...new Set([primaryModel, 'gemini-2.0-flash'])];
-    let lastError = 'No response';
+    const primaryModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+    const candidateModels = [...new Set([primaryModel, 'gemini-flash-lite-latest'])];
+    const errors = [];
 
     for (const model of candidateModels) {
+      const generationConfig = { temperature, maxOutputTokens };
+      if (responseMimeType) {
+        generationConfig.responseMimeType = responseMimeType;
+      }
       const res = await httpsJsonPost(
         'generativelanguage.googleapis.com',
         `/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         { 'x-goog-api-key': apiKey },
         {
           contents: [{ role: 'user', parts: [{ text: promptText }] }],
-          generationConfig: { temperature, maxOutputTokens }
-        }
+          generationConfig
+        },
+        process.env.NODE_ENV === 'test' ? 4000 : 7500
       );
-      const text = res.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parts = res.data?.candidates?.[0]?.content?.parts || [];
+      const text = parts
+        .filter((p) => !p.thought && typeof p.text === 'string' && p.text.trim())
+        .map((p) => p.text)
+        .join('\n')
+        .trim();
       if (res.status >= 200 && res.status < 300 && text) {
         return { text, model };
       }
-      lastError = res.data?.error?.message || `HTTP ${res.status || 'ERR'}`;
+      errors.push(`${model}: ${res.data?.error?.message || `HTTP ${res.status || 'ERR'}`}`);
     }
-    throw new Error(lastError);
+    throw new Error(errors[0] || 'Gemini models unavailable');
   }
 
   /**
    * Vector Embeddings + Cosine Similarity Semantic Retrieval (RAG)
    */
   static async retrieveRelevantChunks(query, topK = 3) {
-    // 1. Live OpenAI Embeddings path when OPENAI_API_KEY is configured
-    if (isNonEmptyKey(process.env.OPENAI_API_KEY) && CORPUS_DOCS.length > 0) {
+    // 1. Live OpenAI Embeddings path when OPENAI_API_KEY is configured and not in quota cooldown
+    if (isNonEmptyKey(process.env.OPENAI_API_KEY) && isOpenAiUsable() && CORPUS_DOCS.length > 0) {
       try {
         if (!openAiCorpusEmbeddings) {
           const corpusRes = await httpsJsonPost(
             'api.openai.com',
             '/v1/embeddings',
-            { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+            { Authorization: `Bearer ${process.env.OPENAI_API_KEY.trim()}` },
             {
               model: 'text-embedding-3-small',
               input: CORPUS_DOCS.map((d) => `${d.title}: ${d.content}`)
@@ -202,6 +220,8 @@ class AIAdvisorService {
           );
           if (corpusRes.status === 200 && Array.isArray(corpusRes.data?.data)) {
             openAiCorpusEmbeddings = corpusRes.data.data.map((d) => d.embedding);
+          } else if (corpusRes.status === 401 || corpusRes.status === 429) {
+            openAiCooldownUntil = Date.now() + 5 * 60 * 1000;
           }
         }
 
@@ -209,7 +229,7 @@ class AIAdvisorService {
           const qRes = await httpsJsonPost(
             'api.openai.com',
             '/v1/embeddings',
-            { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+            { Authorization: `Bearer ${process.env.OPENAI_API_KEY.trim()}` },
             { model: 'text-embedding-3-small', input: query }
           );
           const qEmb = qRes.data?.data?.[0]?.embedding;
@@ -243,8 +263,11 @@ class AIAdvisorService {
    * Main RAG Question Answering Endpoint
    * Supports mode: 'detailed' (comprehensive tutor) or 'socratic' (Dr. Jal 2-3 sentence + guiding question)
    */
-  static async askQuestion({ question, context = {}, mode = 'detailed' }) {
+  static async askQuestion({ question, context = {}, mode = 'detailed', preferredProvider = 'auto' }) {
     const isSocratic = mode === 'socratic';
+    const providerChoice = ['auto', 'gemini', 'openai', 'local'].includes(preferredProvider)
+      ? preferredProvider
+      : 'auto';
     const retrieved = await this.retrieveRelevantChunks(question, 3);
     const strongMatches = retrieved.filter((c) => c.similarity > 0.05);
     const evidenceChunks = strongMatches.length > 0 ? strongMatches : retrieved.slice(0, 2);
@@ -259,64 +282,17 @@ class AIAdvisorService {
       .join('\n\n');
 
     const systemPersona = isSocratic
-      ? 'You are Dr. Jal, an encouraging Socratic hydrogeology mentor inside AquaQuest. Answer strictly from the evidence in 2-3 clear sentences naming exact hydrological mechanisms, then end with one short thought-provoking Socratic guiding question.'
+      ? 'You are Dr. Jal, an encouraging Socratic hydrogeology mentor inside AquaQuest. Answer strictly from the evidence in 2-3 clear sentences naming exact hydrological mechanisms, then end on a new line with "*Guiding Question:* " followed by one short thought-provoking Socratic question.'
       : 'You are Neer / AquaMentor, a scientific hydrogeology tutor. Ground your answer strictly in the provided RAG evidence chunks and simulation state. Never fabricate real-time field sensor measurements.';
 
     const providerStatus = this.getProviderStatus();
     const fallbackNotices = [];
 
-    // External OpenAI Chat Completion (if key set)
-    if (providerStatus.openaiConfigured) {
-      try {
-        const res = await httpsJsonPost(
-          'api.openai.com',
-          '/v1/chat/completions',
-          { Authorization: `Bearer ${process.env.OPENAI_API_KEY.trim()}` },
-          {
-            model: providerStatus.openaiModel,
-            temperature: isSocratic ? 0.35 : 0.4,
-            max_tokens: isSocratic ? 260 : 550,
-            messages: [
-              {
-                role: 'system',
-                content: systemPersona
-              },
-              {
-                role: 'user',
-                content: `Evidence:\n${evidenceBlock}\n\nSimulation Context: ${JSON.stringify(context)}\n\nStudent Question: ${question}`
-              }
-            ]
-          }
-        );
-        const text = res.data?.choices?.[0]?.message?.content;
-        if (res.status >= 200 && res.status < 300 && text) {
-          return {
-            source: 'OPENAI_RAG_PIPELINE',
-            mode: isSocratic ? 'socratic' : 'detailed',
-            mentorPersona: isSocratic ? 'Dr. Jal (Socratic Mentor)' : 'Neer AI / AquaMentor',
-            topic: evidenceChunks[0]?.title || 'Hydrogeology Guidance',
-            answer: text,
-            scenarioReview,
-            providerMeta: { ...providerStatus, usedEngine: 'OPENAI_RAG_PIPELINE', fallbackNotice: null },
-            retrievedSources: evidenceChunks.map(({ id, title, source, category, similarity, embeddingEngine }) => ({
-              id,
-              title,
-              source,
-              category,
-              similarity,
-              embeddingEngine
-            }))
-          };
-        }
-        fallbackNotices.push(`OpenAI unavailable (${res.data?.error?.message || `HTTP ${res.status}`}); using fallback.`);
-      } catch (err) {
-        fallbackNotices.push(`OpenAI connection failed (${err.message}); using fallback.`);
-        console.warn('[AIAdvisor] OpenAI LLM fallback:', err.message);
+    const tryGemini = async () => {
+      if (!providerStatus.geminiConfigured) {
+        if (providerChoice === 'gemini') fallbackNotices.push('Gemini key is not configured; using grounded local RAG.');
+        return null;
       }
-    }
-
-    // External Google Gemini API (if key set)
-    if (providerStatus.geminiConfigured) {
       try {
         const promptText = `${systemPersona}\n\nUse the retrieved evidence below:\n${evidenceBlock}\n\nContext: ${JSON.stringify(context)}\n\nQuestion: ${question}`;
         const gem = await this.callGeminiWithFallback(promptText, {
@@ -346,9 +322,80 @@ class AIAdvisorService {
           }))
         };
       } catch (err) {
-        fallbackNotices.push(`Gemini unavailable (${err.message}); switched to Grounded Vector RAG.`);
+        fallbackNotices.push(`Gemini unavailable (${err.message}); using fallback.`);
         console.warn('[AIAdvisor] Gemini fallback:', err.message);
+        return null;
       }
+    };
+
+    const tryOpenAI = async () => {
+      if (!providerStatus.openaiConfigured) {
+        if (providerChoice === 'openai') fallbackNotices.push('OpenAI key is not configured; using fallback.');
+        return null;
+      }
+      if (providerChoice === 'auto' && !isOpenAiUsable()) {
+        return null;
+      }
+      try {
+        const res = await httpsJsonPost(
+          'api.openai.com',
+          '/v1/chat/completions',
+          { Authorization: `Bearer ${process.env.OPENAI_API_KEY.trim()}` },
+          {
+            model: providerStatus.openaiModel,
+            temperature: isSocratic ? 0.35 : 0.4,
+            max_tokens: isSocratic ? 260 : 550,
+            messages: [
+              { role: 'system', content: systemPersona },
+              {
+                role: 'user',
+                content: `Evidence:\n${evidenceBlock}\n\nSimulation Context: ${JSON.stringify(context)}\n\nStudent Question: ${question}`
+              }
+            ]
+          }
+        );
+        const text = res.data?.choices?.[0]?.message?.content;
+        if (res.status >= 200 && res.status < 300 && text) {
+          return {
+            source: 'OPENAI_RAG_PIPELINE',
+            mode: isSocratic ? 'socratic' : 'detailed',
+            mentorPersona: isSocratic ? 'Dr. Jal (Socratic Mentor)' : 'Neer AI / AquaMentor',
+            topic: evidenceChunks[0]?.title || 'Hydrogeology Guidance',
+            answer: text,
+            scenarioReview,
+            providerMeta: { ...providerStatus, usedEngine: 'OPENAI_RAG_PIPELINE', fallbackNotice: null },
+            retrievedSources: evidenceChunks.map(({ id, title, source, category, similarity, embeddingEngine }) => ({
+              id,
+              title,
+              source,
+              category,
+              similarity,
+              embeddingEngine
+            }))
+          };
+        }
+        if (res.status === 401 || res.status === 429) {
+          openAiCooldownUntil = Date.now() + 5 * 60 * 1000;
+        }
+        fallbackNotices.push(`OpenAI unavailable (${res.data?.error?.message || `HTTP ${res.status}`}).`);
+      } catch (err) {
+        fallbackNotices.push(`OpenAI connection failed (${err.message}).`);
+        console.warn('[AIAdvisor] OpenAI LLM fallback:', err.message);
+      }
+      return null;
+    };
+
+    if (providerChoice === 'gemini') {
+      const gemOut = await tryGemini();
+      if (gemOut) return gemOut;
+    } else if (providerChoice === 'openai') {
+      const oaiOut = await tryOpenAI();
+      if (oaiOut) return oaiOut;
+    } else if (providerChoice === 'auto') {
+      const gemOut = await tryGemini();
+      if (gemOut) return gemOut;
+      const oaiOut = await tryOpenAI();
+      if (oaiOut) return oaiOut;
     }
 
     // Deterministic Grounded RAG Response Synthesis
@@ -552,7 +599,10 @@ class AIAdvisorService {
         .replace(/^```\s*/i, '')
         .replace(/```$/i, '')
         .trim();
-      return JSON.parse(cleaned);
+      const start = cleaned.indexOf('[');
+      const end = cleaned.lastIndexOf(']');
+      const jsonSlice = start !== -1 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+      return JSON.parse(jsonSlice);
     };
 
     const quizPrompt = `Generate ${requestedCount} multiple-choice questions on "${topic}" (${difficulty} difficulty) strictly grounded in these facts:\n${sourcePool
@@ -560,7 +610,30 @@ class AIAdvisorService {
       .map((d) => `- ${d.title}: ${d.content}`)
       .join('\n')}\n\nReturn ONLY a raw JSON array of objects with exact keys: question, options (array of 4 strings), correctOptionIndex (0-3), explanation, practicalTip.`;
 
-    if (providerStatus.openaiConfigured) {
+    if (providerStatus.geminiConfigured) {
+      try {
+        const gem = await this.callGeminiWithFallback(quizPrompt, {
+          temperature: 0.4,
+          maxOutputTokens: 900,
+          responseMimeType: 'application/json'
+        });
+        const parsed = sanitizeQuestions(parseJsonArray(gem.text));
+        if (parsed.length > 0) {
+          return {
+            success: true,
+            source: 'GEMINI_QUIZ_GENERATOR',
+            generatedCount: parsed.length,
+            topic,
+            difficulty,
+            questions: parsed
+          };
+        }
+      } catch (err) {
+        console.warn('[AIAdvisor] Gemini quiz draft fallback:', err.message);
+      }
+    }
+
+    if (providerStatus.openaiConfigured && isOpenAiUsable()) {
       try {
         const res = await httpsJsonPost(
           'api.openai.com',
@@ -589,25 +662,6 @@ class AIAdvisorService {
         }
       } catch (err) {
         console.warn('[AIAdvisor] OpenAI quiz draft fallback:', err.message);
-      }
-    }
-
-    if (providerStatus.geminiConfigured) {
-      try {
-        const gem = await this.callGeminiWithFallback(quizPrompt, { temperature: 0.4, maxOutputTokens: 900 });
-        const parsed = sanitizeQuestions(parseJsonArray(gem.text));
-        if (parsed.length > 0) {
-          return {
-            success: true,
-            source: 'GEMINI_QUIZ_GENERATOR',
-            generatedCount: parsed.length,
-            topic,
-            difficulty,
-            questions: parsed
-          };
-        }
-      } catch (err) {
-        console.warn('[AIAdvisor] Gemini quiz draft fallback:', err.message);
       }
     }
 
