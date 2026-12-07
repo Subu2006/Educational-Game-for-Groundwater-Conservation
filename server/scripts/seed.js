@@ -697,7 +697,10 @@ async function main() {
         description: 'Build artificial recharge structures (Rooftop RWH or Check Dams) in the 2.5D Simulator OR log a Campus RWH Audit.',
         challengeType: 'WEEKLY',
         xpReward: 220,
-        criteriaJson: JSON.stringify({ requirePolicyAny: ['DOM_ROOFTOP_RWH', 'IND_CHECK_DAMS_WATERSHED', 'IND_INJECTION_WELLS'] }),
+        criteriaJson: JSON.stringify({
+          requirePolicyAny: ['DOM_ROOFTOP_RWH', 'IND_CHECK_DAMS_WATERSHED', 'IND_INJECTION_WELLS'],
+          allowWaterAudit: true
+        }),
         endDate: nextMonth,
         isActive: true
       },

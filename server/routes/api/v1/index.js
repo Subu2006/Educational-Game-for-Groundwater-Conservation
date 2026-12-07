@@ -2,6 +2,9 @@
 // Unit II: Modular API Routers and API Versioning (/api/v1)
 const express = require('express');
 const router = express.Router();
+const prisma = require('../../../config/prisma');
+const { getMongoStatus } = require('../../../config/mongo');
+const { detectProviderFromUrl, detectPrismaProviderInSchema } = require('../../../scripts/syncPrismaProvider');
 
 const authRoutes = require('./auth.routes');
 const simulationRoutes = require('./simulation.routes');
@@ -27,12 +30,37 @@ router.use('/export', exportRoutes);
 router.use('/learning', learningRoutes);
 router.use('/admin', adminRoutes);
 
-router.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'ONLINE',
+router.get('/health', async (req, res) => {
+  let relationalStatus = 'CONNECTED';
+  try {
+    if (typeof prisma.$queryRaw === 'function') {
+      await prisma.$queryRaw`SELECT 1`;
+    }
+  } catch (err) {
+    relationalStatus = 'ERROR';
+  }
+
+  const relationalProvider =
+    detectProviderFromUrl(process.env.DATABASE_URL) || detectPrismaProviderInSchema() || 'unknown';
+  const mongo = getMongoStatus();
+  const isHealthy = relationalStatus === 'CONNECTED';
+
+  res.status(isHealthy ? 200 : 503).json({
+    status: isHealthy ? 'ONLINE' : 'DEGRADED',
     version: '1.0.0',
     apiVersion: 'v1',
     service: 'AquaQuest / AquaFlow Groundwater Education API',
+    databases: {
+      relational: {
+        status: relationalStatus,
+        provider: relationalProvider
+      },
+      documentStore: {
+        status: mongo.connected ? 'CONNECTED' : 'FALLBACK_FS',
+        mode: mongo.mode,
+        uriConfigured: mongo.uriConfigured
+      }
+    },
     uptime: process.uptime(),
     timestamp: new Date().toISOString()
   });

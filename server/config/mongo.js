@@ -6,6 +6,13 @@ const mongoose = require('mongoose');
 
 let isConnected = false;
 let useMemoryStore = false;
+let lastMongoError = null;
+let listenersAttached = false;
+
+function sanitizeMongoError(err) {
+  const raw = String(err?.message || 'MongoDB connection failed');
+  return raw.replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, 'mongodb$1://***@');
+}
 
 const FALLBACK_FILE = path.resolve(__dirname, '../data/local_document_store.json');
 
@@ -47,28 +54,66 @@ function persistFallbackToDisk() {
 }
 
 async function connectMongoDB() {
-  const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/aquaflow_telemetry';
+  const configuredUri = process.env.MONGODB_URI ? process.env.MONGODB_URI.trim() : '';
+  const uri = configuredUri || 'mongodb://localhost:27017/aquaflow_telemetry';
+  const isExternalCluster = Boolean(
+    configuredUri && !/^mongodb:\/\/(localhost|127\.0\.0\.1)/i.test(configuredUri)
+  );
+
+  if (!listenersAttached && mongoose?.connection?.on) {
+    listenersAttached = true;
+    mongoose.connection.on('disconnected', () => {
+      isConnected = false;
+    });
+    mongoose.connection.on('reconnected', () => {
+      isConnected = true;
+      useMemoryStore = false;
+      lastMongoError = null;
+    });
+  }
+
   try {
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2000
+      serverSelectionTimeoutMS: isExternalCluster ? 10000 : 2000
     });
     isConnected = true;
     useMemoryStore = false;
-    console.log('[MongoDB] Connected successfully to Mongoose datasource.');
+    lastMongoError = null;
+    console.log(
+      `[MongoDB] Connected successfully (${isExternalCluster ? 'External Cluster / Atlas' : 'Local MongoDB'}).`
+    );
   } catch (err) {
     isConnected = false;
     useMemoryStore = true;
+    lastMongoError = sanitizeMongoError(err);
     loadFallbackFromDisk();
     console.log('[MongoDB] Notice: External MongoDB not reachable. Activated persistent fs-backed Mongoose fallback store.');
     console.log('[MongoDB] All Unit IV Mongoose schemas, virtuals, pagination, and CRUD remain 100% operational.');
   }
 }
 
+function getMongoStatus() {
+  const configured = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim());
+  const connected = isConnected && mongoose.connection.readyState === 1;
+  return {
+    connected,
+    mode: connected
+      ? configured && !/^mongodb:\/\/(localhost|127\.0\.0\.1)/i.test(process.env.MONGODB_URI.trim())
+        ? 'MONGODB_ATLAS_LIVE'
+        : 'MONGODB_LOCAL_LIVE'
+      : 'PERSISTENT_FS_DOCUMENT_STORE',
+    uriConfigured: configured,
+    fallbackActive: useMemoryStore || !connected,
+    lastError: connected ? null : lastMongoError
+  };
+}
+
 module.exports = {
   connectMongoDB,
   mongoose,
-  isMongoConnected: () => isConnected,
-  isUsingMemoryStore: () => useMemoryStore,
+  isMongoConnected: () => isConnected && mongoose.connection.readyState === 1,
+  isUsingMemoryStore: () => useMemoryStore || !(isConnected && mongoose.connection.readyState === 1),
+  getMongoStatus,
   inMemoryStore,
   persistFallbackToDisk,
   loadFallbackFromDisk

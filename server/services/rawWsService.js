@@ -3,12 +3,17 @@
 const { WebSocketServer } = require('ws');
 const { activeRooms } = require('./socketService');
 
-function attachRawWebSocketServer(httpServer) {
+function attachRawWebSocketServer(httpServer, { isOriginAllowed } = {}) {
   const wss = new WebSocketServer({ noServer: true });
 
   httpServer.on('upgrade', (request, socket, head) => {
     const pathname = (request.url || '').split('?')[0];
     if (pathname === '/ws/telemetry') {
+      if (typeof isOriginAllowed === 'function' && !isOriginAllowed(request.headers.origin, request.headers.host)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });

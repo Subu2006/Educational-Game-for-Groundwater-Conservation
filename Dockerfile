@@ -24,9 +24,9 @@ COPY standalone/ ./standalone/
 COPY --from=builder /app/client/dist ./client/dist
 
 # Generate Prisma Client in server
-RUN cd server && npx prisma generate
+RUN cd server && npm run prisma:generate
 
 EXPOSE 5000
 
-CMD ["sh", "-c", "cd server && npx prisma db push --accept-data-loss && node scripts/ensureSeed.js && node server.js"]
+CMD ["sh", "-c", "cd server && node scripts/syncPrismaProvider.js --generate-if-changed && npx prisma db push --accept-data-loss && node scripts/ensureSeed.js && node server.js"]
 

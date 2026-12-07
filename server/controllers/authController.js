@@ -38,22 +38,30 @@ function generateRefreshToken(user) {
   );
 }
 
+function isHttpsRequest(req) {
+  if (req.secure) return true;
+  const forwardedProto = typeof req.get === 'function' ? req.get('x-forwarded-proto') : null;
+  if (!forwardedProto) return false;
+  return forwardedProto.split(',')[0].trim().toLowerCase() === 'https';
+}
+
 function setSessionAuth(req, res, user, token, refreshToken = null) {
   if (req.session) {
     req.session.userId = user.id;
     req.session.role = user.role;
   }
+  const secureCookie = isHttpsRequest(req);
   res.cookie('aquaflow_token', token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: secureCookie,
     maxAge: 7 * 24 * 60 * 60 * 1000
   });
   if (refreshToken) {
     res.cookie('aquaflow_refresh', refreshToken, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: secureCookie,
       path: '/api/v1/auth',
       maxAge: 14 * 24 * 60 * 60 * 1000
     });
@@ -297,8 +305,9 @@ class AuthController {
         .updateMany({ where: { userId: req.user.id, isRevoked: false }, data: { isRevoked: true } })
         .catch(() => {});
     }
-    res.clearCookie('aquaflow_token');
-    res.clearCookie('aquaflow_refresh', { path: '/api/v1/auth' });
+    const secureCookie = isHttpsRequest(req);
+    res.clearCookie('aquaflow_token', { httpOnly: true, sameSite: 'lax', secure: secureCookie });
+    res.clearCookie('aquaflow_refresh', { path: '/api/v1/auth', httpOnly: true, sameSite: 'lax', secure: secureCookie });
     if (req.session) {
       req.session.destroy(() => {});
     }

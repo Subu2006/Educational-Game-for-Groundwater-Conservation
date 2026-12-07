@@ -150,11 +150,22 @@ class ScenarioDocRepository {
     return inMemoryStore.scenarios.find((s) => s._id === id || s.slug === id) || null;
   }
 
+  static buildLookupFilter(id) {
+    const raw = String(id || '').trim();
+    const slug = raw.toLowerCase();
+    return mongoose.Types.ObjectId.isValid(raw)
+      ? { $or: [{ slug }, { _id: raw }] }
+      : { slug };
+  }
+
   static async updateById(id, updates) {
     if (isMongoConnected()) {
-      return await MongooseScenarioModel.findByIdAndUpdate(
-        id,
-        { ...updates, $inc: { version: 1 } },
+      const safeUpdates = { ...updates };
+      delete safeUpdates._id;
+      delete safeUpdates.__v;
+      return await MongooseScenarioModel.findOneAndUpdate(
+        this.buildLookupFilter(id),
+        { ...safeUpdates, $inc: { version: 1 } },
         { new: true, runValidators: true }
       ).lean();
     }
@@ -172,7 +183,7 @@ class ScenarioDocRepository {
 
   static async deleteById(id) {
     if (isMongoConnected()) {
-      return await MongooseScenarioModel.findByIdAndDelete(id).lean();
+      return await MongooseScenarioModel.findOneAndDelete(this.buildLookupFilter(id)).lean();
     }
     const idx = inMemoryStore.scenarios.findIndex((s) => s._id === id || s.slug === id);
     if (idx === -1) return null;

@@ -100,9 +100,9 @@ export default function AdminDashboard({ onOpenAuth }) {
 
       {/* System Health & Normalized Counts */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <MetricCard label="Total Users" value={counts.users || 0} unit="Accounts" color="cyan" subtext="Students, Teachers, Admins" />
+        <MetricCard label="Total Users" value={counts.users || 0} unit="Accounts" color="cyan" subtext={`Relational DB: ${health.relationalProvider === 'postgresql' ? 'PostgreSQL' : health.relationalProvider === 'sqlite' ? 'SQLite' : health.relationalDb || 'Connected'}`} />
         <MetricCard label="Simulations &amp; Turns" value={`${counts.gameSessions || 0} / ${counts.simulationTurns || 0}`} unit="" color="teal" subtext={`${counts.sanctuaryRuns || 0} Oasis + ${counts.dropByDropProgressRows || 0} Carver rows`} />
-        <MetricCard label="Document Store" value={health.documentStore === 'MONGODB_ATLAS_LIVE' ? 'MongoDB' : 'FS-JSON'} unit="" color="emerald" subtext={`${counts.customScenarios || 0} custom scenarios`} />
+        <MetricCard label="Document Store" value={health.documentStore === 'MONGODB_ATLAS_LIVE' ? 'Atlas Live' : health.documentStore === 'MONGODB_LOCAL_LIVE' ? 'MongoDB' : 'FS-JSON'} unit="" color="emerald" subtext={`${counts.customScenarios || 0} scenarios • ${health.documentStoreDetails?.connected ? 'MongoDB Live' : 'Fallback Store'}`} />
         <MetricCard label="Audit &amp; XP Ledger" value={`${counts.auditLogs || 0} / ${counts.xpTransactions || 0}`} unit="" color="purple" subtext={`${counts.challenges || 0} Challenges • Rooms: ${health.activeSocketRooms || 0}`} />
       </div>
 

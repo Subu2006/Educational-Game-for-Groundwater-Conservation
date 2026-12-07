@@ -4,7 +4,12 @@ const zlib = require('zlib');
 const prisma = require('../config/prisma');
 const { ScenarioDocRepository } = require('../models/mongoose/ScenarioDocument');
 const { activeRooms } = require('../services/socketService');
-const { isMongoConnected, inMemoryStore } = require('../config/mongo');
+const { isMongoConnected, getMongoStatus, inMemoryStore } = require('../config/mongo');
+const { AquiferTelemetry } = require('../models/mongoose/AquiferTelemetry');
+const { ScenarioDocument } = require('../models/mongoose/ScenarioDocument');
+const { WaterAudit } = require('../models/mongoose/WaterAudit');
+const { KnowledgeCard } = require('../models/mongoose/KnowledgeCard');
+const { detectProviderFromUrl, detectPrismaProviderInSchema } = require('../scripts/syncPrismaProvider');
 const { AppError } = require('../middleware/errorHandler');
 
 class AdminController {
@@ -38,11 +43,22 @@ class AdminController {
 
       const customScenarios = await ScenarioDocRepository.find({}, { page: 1, limit: 50 });
 
+      const mongoStatus = getMongoStatus();
+      const relationalProvider =
+        detectProviderFromUrl(process.env.DATABASE_URL) || detectPrismaProviderInSchema() || 'unknown';
+
       res.status(200).json({
         success: true,
         health: {
           relationalDb: 'CONNECTED',
-          documentStore: isMongoConnected() ? 'MONGODB_ATLAS_LIVE' : 'PERSISTENT_FS_DOCUMENT_STORE',
+          relationalProvider,
+          documentStore: mongoStatus.mode,
+          documentStoreDetails: {
+            connected: mongoStatus.connected,
+            uriConfigured: mongoStatus.uriConfigured,
+            fallbackActive: mongoStatus.fallbackActive,
+            lastError: mongoStatus.lastError
+          },
           activeSocketRooms: activeRooms.size,
           uptimeSeconds: Math.round(process.uptime())
         },
@@ -274,6 +290,17 @@ class AdminController {
         }
       });
 
+      let backupDocumentStore = inMemoryStore;
+      if (isMongoConnected()) {
+        const [telemetries, scenarios, audits, knowledgeCards] = await Promise.all([
+          AquiferTelemetry.find().lean(),
+          ScenarioDocument.find().lean(),
+          WaterAudit.find().lean(),
+          KnowledgeCard.find().lean()
+        ]);
+        backupDocumentStore = { telemetries, scenarios, audits, knowledgeCards };
+      }
+
       const backupPayload = {
         metadata: {
           platform: 'AquaQuest / AquaFlow INT222',
@@ -296,7 +323,7 @@ class AdminController {
           achievements,
           auditLogs
         },
-        documentStore: inMemoryStore
+        documentStore: backupDocumentStore
       };
 
       if (req.query.format === 'json') {

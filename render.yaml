@@ -1,4 +1,12 @@
-# Render Blueprint Configuration (1-Click Full-Stack Deployment)
+# Render Blueprint Configuration (Managed PostgreSQL + Node Web Service)
+# Connect MongoDB Atlas via MONGODB_URI in Render Dashboard -> Environment.
+# Optional AI advisor keys (GEMINI_API_KEY, OPENAI_API_KEY) can also be added there;
+# if omitted, AquaMentor runs its grounded scientific hydrogeology advisor offline.
+databases:
+  - name: aquaquest-postgres
+    databaseName: aquaflow
+    plan: free
+
 services:
   - type: web
     name: aquaquest-groundwater-conservation
@@ -11,7 +19,11 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        value: file:./dev.db
+        fromDatabase:
+          name: aquaquest-postgres
+          property: connectionString
+      - key: MONGODB_URI
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET

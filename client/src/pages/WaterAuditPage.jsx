@@ -31,7 +31,7 @@ export default function WaterAuditPage({ onOpenAuth }) {
 
   const runoffCoeff = parseFloat(surfaceType);
   const harvestingPotentialLiters = Math.round(roofArea * (annualRainfall / 1000) * runoffCoeff * 1000);
-  const annualDemandLiters = Math.round(population * lpcd * 280);
+  const annualDemandLiters = Math.round(population * lpcd * 365);
   const leakageLossLiters = Math.round(leakingTaps * 30 * 365);
   const netHarvestLiters = Math.max(0, harvestingPotentialLiters - leakageLossLiters);
   const selfSufficiencyPct = Math.min(100, Math.round((netHarvestLiters / Math.max(1, annualDemandLiters)) * 100));

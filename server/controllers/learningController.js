@@ -3,6 +3,7 @@
 const https = require('https');
 const prisma = require('../config/prisma');
 const { KnowledgeCardRepository } = require('../models/mongoose/KnowledgeCard');
+const { WaterAuditRepository } = require('../models/mongoose/WaterAudit');
 const { DETECTIVE_CASES } = require('../data/detectiveCases');
 const gameEvents = require('../services/gameEventManager');
 const { AppError } = require('../middleware/errorHandler');
@@ -835,8 +836,17 @@ class LearningController {
           criteriaMet = sessions.some((s) =>
             criteria.requirePolicyAny.some((pol) => (s.decisionsHistory || '').includes(pol))
           );
+          if (!criteriaMet && (criteria.allowWaterAudit || challenge.code === 'CH_WEEKLY_WATERSHED')) {
+            const auditResult = await WaterAuditRepository.findByUser(userId, { page: 1, limit: 1 });
+            if ((auditResult?.total || 0) > 0 || (Array.isArray(auditResult?.items) && auditResult.items.length > 0)) {
+              criteriaMet = true;
+            }
+          }
           if (!criteriaMet) {
-            failReason = `Play a simulator turn enacting one of: ${criteria.requirePolicyAny.join(', ')}.`;
+            failReason =
+              criteria.allowWaterAudit || challenge.code === 'CH_WEEKLY_WATERSHED'
+                ? `Play a simulator turn enacting one of (${criteria.requirePolicyAny.join(', ')}) OR submit a Campus Water Audit.`
+                : `Play a simulator turn enacting one of: ${criteria.requirePolicyAny.join(', ')}.`;
           }
         } else if (criteria.minSanctuaryWaves) {
           const run = await tx.sanctuaryRun.findFirst({

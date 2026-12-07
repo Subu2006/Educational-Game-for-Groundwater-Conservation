@@ -37,8 +37,8 @@ const allowedConfiguredOrigins = new Set(
 );
 
 function buildCorsDelegate(req, callback) {
-  const origin = req.header('Origin');
-  const host = req.header('Host');
+  const origin = typeof req.header === 'function' ? req.header('Origin') : req.headers?.origin;
+  const host = typeof req.header === 'function' ? req.header('Host') : req.headers?.host;
   if (!origin) {
     return callback(null, { origin: true, credentials: true });
   }
@@ -51,21 +51,25 @@ function buildCorsDelegate(req, callback) {
 }
 
 // Unit III: Socket.IO Real-Time Server + Raw WebSocket Server (/ws/telemetry)
+function isOriginAllowed(origin, host) {
+  if (!origin) return true;
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const originHost = cleanOrigin.replace(/^https?:\/\//, '');
+  if (allowedConfiguredOrigins.has(cleanOrigin)) return true;
+  if (host && originHost === host) return true;
+  return false;
+}
+
 const io = new Server(server, {
-  cors: {
-    origin: (origin, callback) => {
-      if (!origin || allowedConfiguredOrigins.has(origin.replace(/\/+$/, '')) || process.env.NODE_ENV === 'production') {
-        return callback(null, true);
-      }
-      return callback(new Error('CORS origin not allowed'));
-    },
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    credentials: true
+  cors: (req, callback) => buildCorsDelegate(req, callback),
+  allowRequest: (req, callback) => {
+    const allowed = isOriginAllowed(req.headers.origin, req.headers.host);
+    return callback(allowed ? null : 'CORS origin not allowed', allowed);
   }
 });
 initializeSocketIO(io);
 gameEvents.attachSocketIO(io);
-const wss = attachRawWebSocketServer(server);
+const wss = attachRawWebSocketServer(server, { isOriginAllowed });
 
 app.set('io', io);
 app.set('wss', wss);
@@ -94,7 +98,7 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: 'auto',
       maxAge: 24 * 60 * 60 * 1000
     }
   })
@@ -166,6 +170,12 @@ const PORT = process.env.PORT || 5000;
 async function startServer() {
   await connectMongoDB();
 
+  if (process.env.NODE_ENV === 'production') {
+    if (!process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET || !process.env.SESSION_SECRET) {
+      console.warn('[Security] Warning: One or more production secrets (JWT_SECRET, JWT_REFRESH_SECRET, SESSION_SECRET) are missing.');
+    }
+  }
+
   if (process.env.NODE_ENV !== 'test') {
     server.listen(PORT, () => {
       console.log(`=======================================================`);
@@ -193,4 +203,4 @@ if (require.main === module) {
   startServer();
 }
 
-module.exports = { app, server, io, wss };
+module.exports = { app, server, io, wss, isOriginAllowed };
