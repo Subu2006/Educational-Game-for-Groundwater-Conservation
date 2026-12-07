@@ -3,6 +3,13 @@
 const AIAdvisorService = require('../services/aiAdvisorService');
 
 class AIAdvisorController {
+  static getStatus(req, res) {
+    res.status(200).json({
+      success: true,
+      ...AIAdvisorService.getProviderStatus()
+    });
+  }
+
   static async ask(req, res, next) {
     try {
       const { question, context, mode = 'detailed' } = req.body;

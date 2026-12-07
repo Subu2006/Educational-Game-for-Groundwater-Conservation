@@ -91,11 +91,31 @@ export default function GameSimulator({ onOpenAuth }) {
             setGameState(sessionRes.state);
           }
         } else {
-          // Fetch scenario metadata if playing as guest so guest sandbox starts with exact chapter specs!
+          // Fetch prebuilt OR custom scenario metadata so guest sandbox starts with exact specs!
           let scenarioObj = null;
           if (scenarioParam) {
             const preRes = await api.get(`/scenarios/prebuilt/${encodeURIComponent(scenarioParam)}`).catch(() => null);
-            scenarioObj = preRes?.scenario || null;
+            if (preRes?.scenario) {
+              scenarioObj = preRes.scenario;
+            } else {
+              const customRes = await api.get(`/scenarios/custom/${encodeURIComponent(scenarioParam)}`).catch(() => null);
+              if (customRes?.scenario) {
+                const c = customRes.scenario;
+                scenarioObj = {
+                  id: c.slug || c._id,
+                  title: c.title,
+                  regionName: c.regionType,
+                  aquiferType: c.aquiferType || 'UNCONFINED',
+                  initialWaterTable: c.initialWaterTableMbgl || 24,
+                  initialTds: c.initialTds || 480,
+                  initialBudget: c.initialBudget || 60000,
+                  specificYield: c.specificYield || 0.12,
+                  targetTurns: c.targetTurns || 12,
+                  isCoastal: c.regionType === 'COASTAL_AQUIFER',
+                  droughtMode: c.regionType === 'ARID_DESERT'
+                };
+              }
+            }
           }
           setGameState(createGuestState(scenarioObj));
         }
@@ -185,7 +205,27 @@ export default function GameSimulator({ onOpenAuth }) {
       let scenarioObj = null;
       if (scenarioParam) {
         const preRes = await api.get(`/scenarios/prebuilt/${encodeURIComponent(scenarioParam)}`).catch(() => null);
-        scenarioObj = preRes?.scenario || null;
+        if (preRes?.scenario) {
+          scenarioObj = preRes.scenario;
+        } else {
+          const customRes = await api.get(`/scenarios/custom/${encodeURIComponent(scenarioParam)}`).catch(() => null);
+          if (customRes?.scenario) {
+            const c = customRes.scenario;
+            scenarioObj = {
+              id: c.slug || c._id,
+              title: c.title,
+              regionName: c.regionType,
+              aquiferType: c.aquiferType || 'UNCONFINED',
+              initialWaterTable: c.initialWaterTableMbgl || 24,
+              initialTds: c.initialTds || 480,
+              initialBudget: c.initialBudget || 60000,
+              specificYield: c.specificYield || 0.12,
+              targetTurns: c.targetTurns || 12,
+              isCoastal: c.regionType === 'COASTAL_AQUIFER',
+              droughtMode: c.regionType === 'ARID_DESERT'
+            };
+          }
+        }
       }
       setGameState(createGuestState(scenarioObj));
     }

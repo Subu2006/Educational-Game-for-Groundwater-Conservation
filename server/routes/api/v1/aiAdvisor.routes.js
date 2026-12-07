@@ -6,6 +6,7 @@ const { optionalAuth, authenticateJWT } = require('../../../middleware/auth');
 const { requireRole } = require('../../../middleware/rbac');
 const { generateQuizValidator } = require('../../../validators');
 
+router.get('/status', optionalAuth, AIAdvisorController.getStatus);
 router.post('/ask', optionalAuth, AIAdvisorController.ask);
 router.post('/hint', optionalAuth, AIAdvisorController.getHint);
 router.post('/explain', optionalAuth, AIAdvisorController.explainRun);

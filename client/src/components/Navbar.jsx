@@ -250,6 +250,36 @@ export default function Navbar({ onOpenAuth, onOpenSyllabus }) {
               </Link>
             );
           })}
+          {isAuthenticated && (
+            <Link
+              to="/dashboard"
+              onClick={() => setMobileOpen(false)}
+              className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-teal-300 font-semibold flex items-center gap-2"
+            >
+              <User className="w-4 h-4 text-teal-400" />
+              Dashboard
+            </Link>
+          )}
+          {(user?.role === 'TEACHER' || user?.role === 'ADMIN') && (
+            <Link
+              to="/teacher"
+              onClick={() => setMobileOpen(false)}
+              className="p-2.5 rounded-xl bg-slate-900 border border-purple-500/30 text-purple-300 font-semibold flex items-center gap-2"
+            >
+              <Award className="w-4 h-4 text-purple-400" />
+              Teacher Center
+            </Link>
+          )}
+          {user?.role === 'ADMIN' && (
+            <Link
+              to="/admin"
+              onClick={() => setMobileOpen(false)}
+              className="p-2.5 rounded-xl bg-slate-900 border border-cyan-500/30 text-cyan-300 font-semibold flex items-center gap-2"
+            >
+              <Shield className="w-4 h-4 text-cyan-400" />
+              Admin Console
+            </Link>
+          )}
         </div>
       )}
     </header>

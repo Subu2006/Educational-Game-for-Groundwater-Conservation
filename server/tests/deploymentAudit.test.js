@@ -176,4 +176,20 @@ describe('Deployment, Database Sync, Challenge & Security Audit Tests', () => {
       isOriginAllowed('https://evil-phishing-site.example', 'aquaquest-groundwater-conservation.onrender.com')
     ).toBe(false);
   });
+
+  test('AI Advisor exposes provider status and returns grounded providerMeta cleanly', async () => {
+    const statusRes = await request(app).get('/api/v1/ai-advisor/status');
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.success).toBe(true);
+    expect(typeof statusRes.body.openaiConfigured).toBe('boolean');
+    expect(typeof statusRes.body.geminiConfigured).toBe('boolean');
+    expect(statusRes.body.geminiModel).toBe('gemini-2.5-flash');
+
+    const askRes = await request(app)
+      .post('/api/v1/ai-advisor/ask')
+      .send({ question: "Explain Darcy's Law", mode: 'detailed' });
+    expect(askRes.status).toBe(200);
+    expect(askRes.body.providerMeta).toBeDefined();
+    expect(askRes.body.providerMeta.usedEngine).toBe(askRes.body.source);
+  });
 });
