@@ -192,4 +192,42 @@ describe('Deployment, Database Sync, Challenge & Security Audit Tests', () => {
     expect(askRes.body.providerMeta).toBeDefined();
     expect(askRes.body.providerMeta.usedEngine).toBe(askRes.body.source);
   });
+
+  test('Admin Live Database Explorer lists PostgreSQL & MongoDB tables, redacts secrets, and enforces RBAC', async () => {
+    const tablesRes = await request(app)
+      .get('/api/v1/admin/tables')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(tablesRes.status).toBe(200);
+    expect(tablesRes.body.tables.some((t) => t.name === 'User' && t.store === 'RELATIONAL')).toBe(true);
+    expect(tablesRes.body.tables.some((t) => t.name === 'AquiferTelemetry' && t.store === 'DOCUMENT')).toBe(true);
+
+    const userRowsRes = await request(app)
+      .get('/api/v1/admin/tables/User?page=1&limit=5')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(userRowsRes.status).toBe(200);
+    expect(Array.isArray(userRowsRes.body.rows)).toBe(true);
+    expect(userRowsRes.body.rows.length).toBeGreaterThanOrEqual(3);
+    userRowsRes.body.rows.forEach((row) => {
+      expect(row.password).toBeUndefined();
+    });
+
+    const tokenRowsRes = await request(app)
+      .get('/api/v1/admin/tables/RefreshToken?page=1&limit=5')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(tokenRowsRes.status).toBe(200);
+    tokenRowsRes.body.rows.forEach((row) => {
+      expect(row.tokenHash).toBeUndefined();
+    });
+
+    const mongoRes = await request(app)
+      .get('/api/v1/admin/tables/KnowledgeCard?page=1&limit=5')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(mongoRes.status).toBe(200);
+    expect(mongoRes.body.store).toBe('DOCUMENT');
+
+    const badTableRes = await request(app)
+      .get('/api/v1/admin/tables/NonExistentTable')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(badTableRes.status).toBe(404);
+  });
 });

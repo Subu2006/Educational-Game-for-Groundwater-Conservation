@@ -41,7 +41,7 @@ Every UI interaction follows the pipeline:
 | **RWH Campus Audit** (`WaterAuditPage.jsx`) | **Save Audit Record** | `POST /api/v1/telemetry/audits` -> `TelemetryController.createWaterAudit` | MongoDB: `wateraudits` (persisted via Mongoose with BIS 1172 virtuals) |
 | **Custom Scenarios** (`Missions.jsx`) | **Publish Scenario** | `POST /api/v1/scenarios/custom` -> `ScenarioController.createCustom` | MongoDB: `scenariodocuments` |
 | **Teacher Center** (`TeacherDashboard.jsx`) | Verify pledge / Create classroom / Export CSV | `PATCH /api/v1/learning/pledges/:id/verify`, `POST /api/v1/classrooms`, `GET /api/v1/export/classrooms/:id/csv` | Postgres: `ConservationPledge`, `Classroom`, `ClassroomStudent` (M:N), `XPTransaction`, Zlib/CSV Stream |
-| **Admin Console** (`AdminDashboard.jsx`) | Change user role / Backup DB | `PATCH /api/v1/admin/users/:id/role`, `GET /api/v1/admin/backup` | Postgres: updates `User.role`, writes `AuditLog`, streams sanitized Gzip JSON of all relational tables & Mongoose docs |
+| **Admin Console** (`AdminDashboard.jsx`) | Inspect live DB tables / Change role / Backup DB | `GET /api/v1/admin/tables/:tableName`, `PATCH /api/v1/admin/users/:id/role`, `GET /api/v1/admin/backup` | Inspects all 24 PostgreSQL tables & 4 MongoDB collections live over HTTPS, updates `User.role`, writes `AuditLog`, streams sanitized Gzip JSON backup |
 
 ---
 

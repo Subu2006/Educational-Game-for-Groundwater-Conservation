@@ -161,7 +161,7 @@ Base URL: `/api/v1` (plus `/api/v2` forecasting).
 | **Classrooms** | `/classrooms`, `/classrooms/join`, `/classrooms/my`, `/classrooms/challenges` | `GET`/`POST` | JWT/Teacher | Cohort creation with PINs, student enrollment, assigned scenarios |
 | **Analytics** | `/analytics/leaderboard`, `/analytics/dashboard`, `/analytics/teacher`, `/analytics/xp-ledger` | `GET` | Public/JWT/Teacher | Student radar/impact, Teacher misconception heatmap, XP ledger |
 | **Exports** | `/export/sessions/:id/{gzip,csv,html}`, `/export/classrooms/:id/csv`, `/export/certificates/:name.svg` | `GET` | JWT (Cert: Public) | Zlib Gzip streams, CSV cohort reports, A4 HTML summaries, SVG certificates |
-| **Admin** | `/admin/overview`, `/admin/users`, `/admin/users/:id/role`, `/admin/audit-logs`, `/admin/scenarios/:id`, `/admin/backup` | `GET`/`PATCH`/`DELETE` | Admin Only | System telemetry, RBAC role control, moderation, full Gzipped DB backup |
+| **Admin** | `/admin/overview`, `/admin/users`, `/admin/users/:id/role`, `/admin/audit-logs`, `/admin/tables`, `/admin/tables/:tableName`, `/admin/scenarios/:id`, `/admin/backup` | `GET`/`PATCH`/`DELETE` | Admin Only | System telemetry, RBAC role control, Live Database Explorer (24 PostgreSQL tables + 4 MongoDB collections), moderation, full Gzipped DB backup |
 
 *(Additional detailed references are available in [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).)*
 

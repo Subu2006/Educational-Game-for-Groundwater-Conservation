@@ -42,7 +42,7 @@ Base URLs:
 ## 5. Classrooms, Analytics & Admin (`/api/v1/classrooms`, `/api/v1/analytics`, `/api/v1/admin`)
 - `GET / POST /api/v1/classrooms`, `POST /api/v1/classrooms/join` (atomic transaction upsert), `GET /api/v1/classrooms/:id`, `POST /api/v1/classrooms/challenges`.
 - `GET /api/v1/analytics/dashboard`, `GET /api/v1/analytics/xp-ledger`, `GET /api/v1/analytics/teacher` (Misconception Heatmap), `GET /api/v1/analytics/leaderboard`.
-- `GET /api/v1/admin/overview`, `GET /api/v1/admin/users`, `PATCH /api/v1/admin/users/:id/role`, `GET /api/v1/admin/audit-logs`, `GET /api/v1/admin/backup` (sanitized JSON/Gzip DB backup), `DELETE /api/v1/admin/scenarios/:id`.
+- `GET /api/v1/admin/overview`, `GET /api/v1/admin/users`, `PATCH /api/v1/admin/users/:id/role`, `GET /api/v1/admin/audit-logs`, `GET /api/v1/admin/tables`, `GET /api/v1/admin/tables/:tableName` (sanitized Live Database Explorer across PostgreSQL & MongoDB), `GET /api/v1/admin/backup` (sanitized JSON/Gzip DB backup), `DELETE /api/v1/admin/scenarios/:id`.
 
 ## 6. RAG AI Mentor, Telemetry & Zlib Streams (`/api/v1/ai-advisor`, `/api/v1/telemetry`, `/api/v1/export`)
 - `POST /api/v1/ai-advisor/ask` — Vector Embeddings RAG (OpenAI / TF-IDF Cosine Similarity + Gemini/OpenAI LLM).

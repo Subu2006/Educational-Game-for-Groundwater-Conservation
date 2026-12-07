@@ -13,6 +13,8 @@ router.get('/users', AdminController.listUsers);
 router.patch('/users/:id/role', updateRoleValidator, AdminController.updateUserRole);
 router.get('/audit-logs', AdminController.listAuditLogs);
 router.get('/backup', AdminController.exportFullDatabaseBackup);
+router.get('/tables', AdminController.listInspectableTables);
+router.get('/tables/:tableName', AdminController.inspectTable);
 router.delete('/scenarios/:id', AdminController.deleteCustomScenario);
 
 module.exports = router;
